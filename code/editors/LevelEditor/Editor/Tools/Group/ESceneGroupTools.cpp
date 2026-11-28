@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Editor/Utils/ContentView.h" // ContentPathUnderAlias
+#include "UI/UITemplatesPanel.h"
 
 void ESceneGroupTool::CreateControls()
 {
@@ -342,6 +343,8 @@ bool ESceneGroupTool::SaveSelectedAsTemplate(bool bNew, const char* ref_name)
     if (!group->SaveAsTemplate(ref.c_str()))
         return false;
     ELog.Msg(mtInformation, "Group '%s' saved as template '%s'.", group->GetName(), ref.c_str());
+    MakeTemplateThumbnail(group); // (and the Templates window reads its list again)
+    UITemplatesPanel::Invalidate();
     if (others.empty())
         Scene->UndoSave();
     else
@@ -412,56 +415,141 @@ void ESceneGroupTool::OnActivate()
 }
 
 
+// Infernis: the template's thumbnail, rendered for it: the group alone (everything else in the scene hidden for the
+// shot), framed by its box from the front right and above, unlit on a grey background, as the object library's
+// thumbnails are (UIEditLibrary::MakeObjectThumbnail). Saved next to the group file, under the template's name, where
+// the content browser, the chooser and the Templates window look for it. IX-Ray's was a shot of the viewport as it
+// was, saved under the scene object's name.
+bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
+{
+    if (!group || !group->HasReference())
+        return false;
+    ObjectList members;
+    group->GetObjects(members);
+    Fbox Box;
+    if (members.empty() || !group->GetBox(Box))
+        return false;
+
+    // Only the group and its members are drawn
+    xr_set<CCustomObject*> Keep(members.begin(), members.end());
+    Keep.insert(group);
+    xr_vector<CCustomObject*> Hidden;
+    xr_vector<ESceneToolBase*> HiddenTools;
+    for (SceneToolsMapPairIt it = Scene->FirstTool(); it != Scene->LastTool(); ++it)
+    {
+        ESceneToolBase* Tool = it->second;
+        if (!Tool)
+            continue;
+        if (ESceneCustomOTool* ObjectTool = smart_cast<ESceneCustomOTool*>(Tool))
+        {
+            for (CCustomObject* Object : ObjectTool->GetObjects())
+                if (Object->Visible() && !Keep.contains(Object))
+                {
+                    Object->m_RT_Flags.set(CCustomObject::flRT_Visible, false);
+                    Hidden.push_back(Object);
+                }
+        }
+        else if (Tool->IsVisible()) // details, the AI map, wallmarks...
+        {
+            Tool->m_EditFlags.set(ESceneToolBase::flVisible, false);
+            HiddenTools.push_back(Tool);
+        }
+    }
+    const bool WasSelected = group->Selected();
+    xr_vector<CCustomObject*> SelectedMembers;
+    for (CCustomObject* Member : members)
+        if (Member->Selected())
+        {
+            SelectedMembers.push_back(Member);
+            Member->m_RT_Flags.set(CCustomObject::flRT_Selected, false);
+        }
+    group->m_RT_Flags.set(CCustomObject::flRT_Selected, false);
+
+    // A camera in front, to the right and above, framing the box's bounding sphere (60 degrees)
+    Fvector Center, Dir, Up, Pos;
+    Box.getcenter(Center);
+    const float Radius = std::max(Box.getradius(), 0.05f);
+    const float Fov = deg2rad(60.f);
+    const float Distance = Radius / std::sin(Fov * 0.5f) * 1.05f;
+    Dir.setHP(deg2rad(-135.f), deg2rad(-25.f));
+    Up.set(0.f, 1.f, 0.f);
+    Pos.mad(Center, Dir, -Distance);
+    Fmatrix View, Project;
+    View.build_camera_dir(Pos, Dir, Up);
+    Project.build_projection(Fov, 1.f, std::max(Distance - Radius * 1.5f, 0.02f), Distance + Radius * 1.5f);
+
+    Fmatrix SaveProject = EDevice->mProject, SaveView = EDevice->mView, SaveFull = EDevice->mFullTransform;
+    const Flags32 SaveFlags = psDeviceFlags;
+    const u32 SaveFill = EDevice->dwFillMode, SaveShade = EDevice->dwShadeMode, SaveClear = EPrefs->scene_clear_color;
+    psDeviceFlags.zero();
+    psDeviceFlags.set(rsFilterLinear, true);
+    EDevice->dwFillMode = D3DFILL_SOLID;
+    EDevice->dwShadeMode = D3DSHADE_GOURAUD;
+    EPrefs->scene_clear_color = 0x00505050;
+    RCache.set_xform_project(Project);
+    RCache.set_xform_view(View);
+    EDevice->mFullTransform.mul(Project, View);
+
+    U32Vec pixels;
+    const u32 Size = 512;
+    const bool Made = EDevice->MakeScreenshot(pixels, Size, Size);
+
+    psDeviceFlags = SaveFlags;
+    EDevice->dwFillMode = SaveFill;
+    EDevice->dwShadeMode = SaveShade;
+    EPrefs->scene_clear_color = SaveClear;
+    RCache.set_xform_view(SaveView);
+    RCache.set_xform_project(SaveProject);
+    EDevice->mFullTransform = SaveFull;
+    ::Render->ViewBase.CreateFromMatrix(SaveFull, FRUSTUM_P_ALL);
+
+    for (CCustomObject* Object : Hidden)
+        Object->m_RT_Flags.set(CCustomObject::flRT_Visible, true);
+    for (ESceneToolBase* Tool : HiddenTools)
+        Tool->m_EditFlags.set(ESceneToolBase::flVisible, true);
+    for (CCustomObject* Member : SelectedMembers)
+        Member->m_RT_Flags.set(CCustomObject::flRT_Selected, true);
+    group->m_RT_Flags.set(CCustomObject::flRT_Selected, WasSelected);
+    UI->RedrawScene();
+
+    if (!Made)
+    {
+        ELog.Msg(mtError, "Template '%s': can't render the thumbnail.", group->RefName());
+        return false;
+    }
+    // opaque (the capture keeps the clear colour's alpha, and thumbnails are drawn with their alpha)
+    u32 Drawn = 0;
+    for (u32& Pixel : pixels)
+    {
+        Drawn += (Pixel & 0x00ffffff) != (pixels[0] & 0x00ffffff);
+        Pixel |= 0xff000000;
+    }
+    if (!Drawn)
+        ELog.Msg(mtError, "Template '%s': its thumbnail is the background alone (nothing was drawn).", group->RefName());
+
+    SStringVec lst;
+    for (CCustomObject* Member : members)
+        lst.push_back(Member->GetName());
+    xr_string tex_name = ChangeFileExt(group->RefName(), ".thm");
+    EGroupThumbnail tex(tex_name.c_str(), false);
+    tex.CreateFromData(pixels.data(), Size, Size, lst);
+    string_path fn;
+    FS.update_path(fn, _groups_, ChangeFileExt(group->RefName(), ".group").c_str());
+    tex.Save(FS.get_file_age(fn));
+    UITemplatesPanel::Invalidate();
+    return Drawn != 0;
+}
+
 void ESceneGroupTool::MakeThumbnail()
 {
-	if (SelectionCount(true)==1)
+    CGroupObject* group = SingleSelectedGroup(true);
+    if (!group)
+        return;
+    if (!group->HasReference())
     {
-	    CGroupObject* object		= 0;
-        for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); it++)
-        {
-        	if ((*it)->Selected())
-            {
-	            object				= smart_cast<CGroupObject*>(*it);
-                break;
-            }
-        }
-        VERIFY						(object);
-        object->Select				(false);
-        // save render params
-        Flags32 old_flag			= psDeviceFlags;
-        // set render params
-        psDeviceFlags.set			(rsStatistic|rsDrawGrid,false);
-
-        U32Vec pixels;
-        u32 w=512,h=512;
-        if (EDevice->MakeScreenshot	(pixels,w,h))
-        {
-            // Infernis: named after the template, where the content browser and the chooser look for it (IX-Ray:
-            // after the scene object, which matched only when both had the same name)
-            xr_string tex_name		= ChangeFileExt(object->RefName(),".thm");
-            SStringVec lst;
-
-            ObjectList 				grp_lst;
-            object->GetObjects		(grp_lst);
-            
-            for (ObjectIt it=grp_lst.begin(); it!=grp_lst.end(); ++it)
-                lst.push_back		((*it)->GetName());
-                
-            EGroupThumbnail 		tex	(tex_name.c_str(),false);
-            tex.CreateFromData		(pixels.data(),w,h,lst);
-            string_path fn;
-            FS.update_path			(fn,_groups_,object->RefName());
-            strcat					(fn,".group");
-            tex.Save				(FS.get_file_age(fn));
-        }else
-        {
-            ELog.DlgMsg				(mtError,"Can't make screenshot.");
-        }
-        object->Select				(true);
-        // restore render params
-        psDeviceFlags 				= old_flag;
-    }else
-    {
-    	ELog.DlgMsg		(mtError,"Select 1 GroupObject.");
+        ELog.DlgMsg(mtError, "Group '%s' has no template yet. Use Save As New.", group->GetName());
+        return;
     }
+    if (MakeTemplateThumbnail(group))
+        ELog.Msg(mtInformation, "Thumbnail of template '%s' made.", group->RefName());
 }

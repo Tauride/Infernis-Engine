@@ -2,7 +2,8 @@
 
 // -template_check (with -level, and -frames for an unattended run): the template link of groups, step by step on
 // the loaded scene, each step logged as ok or FAILED. Uses three scene objects that are in no group; the scene is
-// not saved, and the two template files it writes (groups\_check\) are deleted at the end.
+// not saved, and the two template files it writes (groups\_check\) are deleted at the end, with their thumbnails;
+// -template_check_keep leaves a copy of the first (template_check_kept) to look at.
 //   save as template, detach, edit, undo round trip, revert, delete a member, add a member, save as new template,
 //   update template (a second linked group takes the new contents, a detached one does not).
 namespace
@@ -69,8 +70,17 @@ void GroupTemplateCheck()
 	// Three scene objects that are in no group
 	xr_vector<CCustomObject*> Free;
 	for (CCustomObject* Object : Scene->ListObj(OBJCLASS_SCENEOBJECT))
-		if (!Object->GetOwner() && !Object->Locked() && Object->Visible() && Free.size() < 3)
+		if (!Object->GetOwner() && !Object->Locked() && Object->Visible())
 			Free.push_back(Object);
+	// (the first and its nearest neighbours: a group as someone would make it, whose thumbnail shows its members)
+	if (!Free.empty())
+	{
+		const Fvector Origin = Free[0]->GetPosition();
+		std::sort(Free.begin() + 1, Free.end(), [&](CCustomObject* A, CCustomObject* B)
+			{ return A->GetPosition().distance_to_sqr(Origin) < B->GetPosition().distance_to_sqr(Origin); });
+		if (Free.size() > 3)
+			Free.resize(3);
+	}
 	if (Free.size() < 3)
 	{
 		Msg("! -template_check: the scene needs three scene objects that are in no group");
@@ -92,11 +102,29 @@ void GroupTemplateCheck()
 	if (!Group)
 		return;
 	const xr_string GroupName = Group->GetName();
+	Msg("* -template_check: the group is at %.2f, %.2f, %.2f", Group->GetPosition().x, Group->GetPosition().y, Group->GetPosition().z);
 
 	// Save as template: linked, members not editable
 	SelectOnly(Group);
 	Step("save as template", GroupTool()->SaveSelectedAsTemplate(true, RefA) && Group->RefCompare(RefA) && !Group->IsDetached() &&
 							 !FirstMember(Group)->Editable());
+
+	// Saving made the thumbnail, with something drawn in it
+	{
+		string_path Thm;
+		FS.update_path(Thm, _groups_, EFS.ChangeFileExt(RefA, ".thm").c_str());
+		Step("the template has a thumbnail", !!FS.exist(Thm) && GroupTool()->MakeTemplateThumbnail(Group));
+		const char* Keep = strstr(Core.Params, "-template_check_keep") ? "kept" : nullptr;
+		if (Keep)
+		{
+			string_path Copy;
+			FS.update_path(Copy, _groups_, "_check\\template_check_kept.thm");
+			FS.file_copy(Thm, Copy);
+			FS.update_path(Thm, _groups_, EFS.ChangeFileExt(RefA, ".group").c_str());
+			FS.update_path(Copy, _groups_, "_check\\template_check_kept.group");
+			FS.file_copy(Thm, Copy);
+		}
+	}
 
 	// Detach and edit: members editable, a member moved
 	GroupTool()->DetachSelected();
@@ -191,6 +219,8 @@ void GroupTemplateCheck()
 	{
 		string_path File;
 		FS.update_path(File, _groups_, EFS.ChangeFileExt(Ref, ".group").c_str());
+		FS.file_delete(File);
+		FS.update_path(File, _groups_, EFS.ChangeFileExt(Ref, ".thm").c_str());
 		FS.file_delete(File);
 	}
 	Scene->SelectObjects(false);

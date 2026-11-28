@@ -12,7 +12,7 @@ enum class EEditor
 	Particle
 };
 
-// Shows the splash. Not shown for unattended runs ("-frames <n>") or with "-nosplash": it stays on top of other
+// Shows the splash. Not shown for unattended runs ("-frames <n>", "-input <file>") or with "-nosplash": it stays on top of other
 // windows. The video subsystem of SDL is initialised here, on the calling (main) thread.
 ECORE_API void Start(EEditor Editor, const char* CmdLine);
 // Status has to stay valid until the splash is closed (a string literal).

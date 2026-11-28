@@ -120,8 +120,30 @@ void XrUIManager::Destroy()
 	ImGui::DestroyContext();
 }
 
+void XrUIManager::SetScriptedMouse(bool Active, float X, float Y, bool Left, bool Right)
+{
+	if (m_ScriptedMouse && !Active) // (the script is over: nothing stays pressed)
+	{
+		ImGui::GetIO().AddMouseButtonEvent(0, false);
+		ImGui::GetIO().AddMouseButtonEvent(1, false);
+	}
+	m_ScriptedMouse = Active;
+	m_ScriptedX = X;
+	m_ScriptedY = Y;
+	m_ScriptedLeft = Left;
+	m_ScriptedRight = Right;
+}
+
 bool XrUIManager::ProcessEvent(void* Event)
 {
+	if (m_ScriptedMouse) // Infernis: the real mouse stays out of a scripted run
+	{
+		const Uint32 Type = ((SDL_Event*)Event)->type;
+		if (Type == SDL_EVENT_MOUSE_MOTION || Type == SDL_EVENT_MOUSE_BUTTON_DOWN || Type == SDL_EVENT_MOUSE_BUTTON_UP ||
+			Type == SDL_EVENT_MOUSE_WHEEL)
+			return true;
+	}
+
 	if (!ImGui_ImplSDL3_ProcessEvent((SDL_Event*)Event))
 		return false;
 
@@ -139,6 +161,18 @@ void XrUIManager::BeginFrame()
 
 	ImGui_ImplSDL3_NewFrame();
 	ImGui_ImplDX9_NewFrame();
+
+	// Infernis: after the platform backend, which gives ImGui the real pointer's position when the window is
+	// focused: the script's events are the frame's last, so they are what ImGui sees. The backend also captures the
+	// system mouse during an ImGui drag; a scripted drag must not take it from whoever uses the computer.
+	if (m_ScriptedMouse)
+	{
+		SDL_CaptureMouse(false);
+		ImGuiIO& IO = ImGui::GetIO();
+		IO.AddMousePosEvent(m_ScriptedX, m_ScriptedY);
+		IO.AddMouseButtonEvent(0, m_ScriptedLeft);
+		IO.AddMouseButtonEvent(1, m_ScriptedRight);
+	}
 }
 
 void XrUIManager::EndFrame()

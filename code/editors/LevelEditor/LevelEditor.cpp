@@ -11,6 +11,7 @@
 #include "xrEngine/XR_IOConsole.h"
 #include "xrEngine/xr_input.h"
 #include "Editor/Splash.h"
+#include "UI/UITemplatesPanel.h"
 
 ECORE_API extern bool bIsLevelEditor;
 void DragDrop(const xr_string&, int);
@@ -185,6 +186,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	}
 	// -make_lods and -build run after a few frames, as for someone using the editor: objects update their
 	// transforms (and other state) on frames, not when they are loaded
+	if (HasCommandLineOption(pCmdLine, "-templates_panel")) // the Templates window, open from the start (checks)
+		UITemplatesPanel::Show();
 	u32 FramesBeforeActions = 5;
 
 	splash::SetProgressStatus(100, "Finalizing");
@@ -311,6 +314,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	}
 
 	UIEditLibrary::LODJobStop(); // (its worker traces library objects that the shutdown frees)
+	UITemplatesPanel::Destroy(); // (its thumbnails are textures)
 	g_scene_physics.DestroyAll();
 	g_scene_physics.DestroyObjectSpace();
 

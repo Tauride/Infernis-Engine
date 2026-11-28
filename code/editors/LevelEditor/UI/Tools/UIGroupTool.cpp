@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <random> // std::shuffle (IX-Ray: random_shuffle, gone in C++17)
 #include "UIGroupTool.h"
+#include "UI/UITemplatesPanel.h"
 
 #include <algorithm>
 
@@ -15,6 +16,7 @@ UIGroupTool::~UIGroupTool()
 }
 void UIGroupTool::Draw()
 {
+	m_Current = ParentTools->GetCurrentObject(); // Infernis: the Templates window sets it too
 			float	ItemSpacingX	= ImGui::GetStyle().ItemSpacing.x;
 	const	float	TableRowHeight	= XRay::ImGui::GetEditorSize(XRay::ImGui::EEditorSizes::TableRowHeight);
 	if (XRay::ImGui::BeginDarkChild("ObjectToolsBorder", { 0, 0 }, ImGuiChildFlags_AutoResizeY))
@@ -46,6 +48,7 @@ void UIGroupTool::Draw()
 			if (XRay::ImGui::Button("Save As New ...", { SizeX, 0 })) { ParentTools->SaveSelectedAsTemplate(true); Tools->UpdateProperties(true); }
 			ImGui::SameLine(0, ItemSpacingX);
 			if (XRay::ImGui::Button("Update Template", { SizeX, 0 })) { ParentTools->SaveSelectedAsTemplate(false); Tools->UpdateProperties(true); }
+			if (XRay::ImGui::Button("Browse Templates ...", { -0.01f, 0 })) UITemplatesPanel::Show();
 			if (XRay::ImGui::Button("Add Selected To Group", { -0.01f, 0 })) { ParentTools->AddSelectedToGroup(); Tools->UpdateProperties(true); }
 
 			CGroupObject* Group = ParentTools->SingleSelectedGroup(false);

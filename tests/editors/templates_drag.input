@@ -1,0 +1,16 @@
+# Mouse input scenario for the Level Editor (-input, see code/editors/xrECore/Editor/EditorInputScript.h):
+# opens the Templates window from the Scene menu, clicks a template's tile, and drags the tile into the viewport.
+# Played by run_templates_drag.ps1, which makes the template (groups\_check\template_check_kept) first and reads
+# the editor's log afterwards. Screenshots go to the workspace's logs folder.
+wait 5
+click "Scene"
+wait 3
+click "Templates"
+wait 5
+shot logs\templates_drag_window.png
+click "Templates" "tile:_check\template_check_kept"
+wait 3
+drag "Templates" "tile:_check\template_check_kept" to "canvas" @0.5,0.6 frames 15
+wait 5
+shot logs\templates_drag_dropped.png
+wait 2

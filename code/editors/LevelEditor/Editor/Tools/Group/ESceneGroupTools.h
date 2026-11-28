@@ -40,6 +40,7 @@ public:
     void 			 AlignToObject			();
 
     void 			 MakeThumbnail			();
+    bool 			 MakeTemplateThumbnail	(CGroupObject* group); // Infernis: false when nothing was drawn or saved
 
     void 			 SaveSelectedObject		();
     void 			 ReloadRefsSelectedObject();

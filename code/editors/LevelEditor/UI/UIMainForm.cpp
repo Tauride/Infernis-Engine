@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "UITemplatesPanel.h"
 
 #include "xrECore/Editor/EditorChooseEvents.h"
 #include "xrECore/Editor/UIEditLightAnim.h"
@@ -267,6 +268,7 @@ void UIMainForm::Draw()
 	m_LeftBar->Draw();
 	m_Properties->Draw();
 	m_WorldProperties->Draw();
+	UITemplatesPanel::Draw(); // Infernis
 
 	m_Render->Draw();
 }

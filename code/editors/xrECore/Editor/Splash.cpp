@@ -187,8 +187,9 @@ void Start(EEditor Editor, const char* CmdLine)
 {
 	if (Worker.joinable())
 		return;
-	string32 Frames = "";
-	if (HasCommandLineOption(CmdLine, "-nosplash") || ReadCommandLineValue(CmdLine, "-frames ", Frames))
+	string_path Value = "";
+	if (HasCommandLineOption(CmdLine, "-nosplash") || ReadCommandLineValue(CmdLine, "-frames ", Value) ||
+		ReadCommandLineValue(CmdLine, "-input ", Value))
 		return;
 	// (on this thread, before the splash's: the editor initialises SDL's subsystems on the main thread too)
 	if (!SDL_InitSubSystem(SDL_INIT_VIDEO))

@@ -55,8 +55,13 @@ void execute(LPSTR cmd) {
     name[0] = 0;
     if (strstr(cmd, "-f"))
         sscanf(strstr(cmd, "-f") + 2, "%s", name);
-    else if (strstr(cmd, "-s"))
+    else if (strstr(cmd, "-s")) {
         sscanf(strstr(cmd, "-s") + 2, "%s", name);
+        // Infernis: "-s" alone (all levels, as the Level Editor's Compile\Spawn\All levels runs it) is followed by
+        // the next option, not a level name
+        if (name[0] == '-')
+            name[0] = 0;
+    }
     else if (strstr(cmd, "-t"))
         sscanf(strstr(cmd, "-t") + 2, "%s", name);
     else if (strstr(cmd, "-verify"))

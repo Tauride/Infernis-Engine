@@ -15,6 +15,35 @@ void  object_StrictB2F_1(EScene::mapObject_Node *N){RENDER_OBJECT(1,true);}
 void  object_StrictB2F_2(EScene::mapObject_Node *N){RENDER_OBJECT(2,true);}
 void  object_StrictB2F_3(EScene::mapObject_Node *N){RENDER_OBJECT(3,true);}
 
+// Infernis: a tool's render error is logged with its exception code, address and stack (the first few times): the
+// filter runs before the stack unwinds, so the stack shows where it happened. IX-Ray's catch (...) gave only the
+// tool's name. The editor keeps running, as before.
+static LONG LogToolRenderError(EXCEPTION_POINTERS* E, const char* Tool)
+{
+	static int Logged = 0;
+	if (Logged < 3)
+	{
+		++Logged;
+		Msg("! Render error in tool '%s': exception 0x%08X at 0x%p", Tool, E->ExceptionRecord->ExceptionCode,
+			E->ExceptionRecord->ExceptionAddress);
+		LogStackTrace("! stack of the render error:");
+	}
+	return EXCEPTION_EXECUTE_HANDLER;
+}
+
+static bool RenderToolRoot(ESceneToolBase* Tool, int Priority, bool StrictB2F)
+{
+	__try
+	{
+		Tool->OnRenderRoot(Priority, StrictB2F);
+		return true;
+	}
+	__except (LogToolRenderError(GetExceptionInformation(), Tool->ClassName()))
+	{
+		return false;
+	}
+}
+
 struct tools_rp_pred
 {
     IC bool operator()(ESceneToolBase* x, ESceneToolBase* y) const
@@ -77,14 +106,15 @@ void EScene::Render( const Fmatrix& camera )
         {
 			EDevice->SetShader(B ? EDevice->m_SelectionShader : EDevice->m_WireShader);
 			RCache.set_xform_world(Fidentity);
-			try 
-            {
+			// Infernis: an unattended run (-frames) lets the error through to the crash handler; otherwise it is
+			// logged with its stack (RenderToolRoot)
+			if (ELog.Unattended)
+			{
 				(*s_it)->OnRenderRoot(P, B);
+				continue;
 			}
-			catch (...) 
-            {
-				ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s'", (*s_it)->ClassName()); \
-			}
+			if (!RenderToolRoot(*s_it, P, B))
+				ELog.DlgMsg(mtError, "Please notify AlexMX!!! Critical error has occured in render routine!!! [Type B] - Tools: '%s'", (*s_it)->ClassName());
 		}
 	};;
 

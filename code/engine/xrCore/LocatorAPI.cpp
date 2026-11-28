@@ -653,7 +653,7 @@ void CLocatorAPI::ScanAddonDirectory(const xr_string& disk_path, const xr_string
                 continue;
 
             if (m_addon_files.find(game_file) != m_addon_files.end())
-                Msg("! Addon file overridden: %s (by %s)", game_file, disk_file);
+                Msg("! Addon file overridden: %s (by %s)", log_path(game_file), log_path(disk_file));
             m_addon_files[game_file] = disk_file;
             Register(game_file, 0xffffffff, 0, 0, item.size, item.size, (u32)item.time_write);
         }
@@ -704,7 +704,7 @@ void CLocatorAPI::ScanAddons() {
         if (addons_path.size() + pack.size() + 2 >= sizeof(string_path))
             continue;
         xr_string root = addons_path + pack + "\\";
-        Msg("FS: loading addon %s", root.c_str());
+        Msg("FS: loading addon %s", log_path(root.c_str()));
         ScanAddonDirectory(root, game_path);
     }
 }
@@ -1557,6 +1557,22 @@ FS_Path* CLocatorAPI::get_path(LPCSTR path) {
 LPCSTR CLocatorAPI::update_path(string_path& dest, LPCSTR initial, LPCSTR src) {
     return get_path(initial)->_update(dest, src);
 }
+
+LPCSTR CLocatorAPI::log_path(LPCSTR full_path) {
+    if (!full_path)
+        return full_path;
+    const auto root = pathes.find("$fs_root$");
+    if (root == pathes.end() || !root->second->m_Path)
+        return full_path;
+    const char* prefix = root->second->m_Path;
+    size_t length = xr_strlen(prefix);
+    if (length && (prefix[length - 1] == '\\' || prefix[length - 1] == '/'))
+        --length;
+    if (length && 0 == _strnicmp(full_path, prefix, length) &&
+        (full_path[length] == '\\' || full_path[length] == '/'))
+        return full_path + length + 1;
+    return full_path;
+}
 /*
 void CLocatorAPI::update_path(xr_string& dest, LPCSTR initial, LPCSTR src)
 {
@@ -1617,6 +1633,20 @@ void CLocatorAPI::rescan_path(LPCSTR full_path, BOOL bRecurse) {
     }
     bNoRecurse = !bRecurse;
     Recurse(full_path);
+
+    // Addon pack files are registered under the gamedata paths (vfs 0xFFFFFFFF, like the disk's), so the erase above
+    // dropped those under this path too, and the scan sees only the disk. Register them again, after the disk's,
+    // so that they still replace its files. (Found in the editors: writing a texture rescans $game_textures$.)
+    for (const auto& [game_file, disk_file] : m_addon_files) {
+        if (0 != _strnicmp(game_file.c_str(), full_path, base_len))
+            continue;
+        if (!bRecurse && strchr(game_file.c_str() + base_len, '\\'))
+            continue;
+        struct _stat64 st;
+        if (0 != _stat64(disk_file.c_str(), &st))
+            continue;
+        Register(game_file.c_str(), 0xFFFFFFFF, 0, 0, u32(st.st_size), u32(st.st_size), u32(st.st_mtime));
+    }
 }
 
 void CLocatorAPI::rescan_pathes() {

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Editor/Utils/ContentView.h"
 #include "../Terrain/ESceneTerrainTools.h"
 
 TUI_CustomControl::TUI_CustomControl(int st, int act, ESceneToolBase* parent)
@@ -93,12 +94,15 @@ void DragDrop(const xr_string& Path, int Type)
 		// before callback
 		SBeforeAppendCallbackParams P;
 
-		string_path fn = {};
 
 		if (OBJCLASS_TERRAIN == Type)
 		{
-			FS.update_path(fn, "$server_data_root$", fn);
-			xr_string NewPath = Path.substr(Path.find(fn) + xr_strlen(fn));
+			xr_string NewPath; // Infernis: also from a folder the content browser opened from its folder tree (a relative path)
+			if (!ContentPathUnderAlias(Path, "$server_data_root$", NewPath))
+			{
+				Msg("! Drop: %s is not under $server_data_root$", Path.c_str());
+				return;
+			}
 			NewPath = NewPath.substr(0, NewPath.length() - 4);
 
 			string256 namebuffer;
@@ -114,8 +118,12 @@ void DragDrop(const xr_string& Path, int Type)
 		}
 		else if (OBJCLASS_SCENEOBJECT == Type)
 		{
-			FS.update_path(fn, "$objects$", fn);
-			xr_string NewPath = Path.substr(Path.find(fn) + xr_strlen(fn));
+			xr_string NewPath; // Infernis: also from a folder the content browser opened from its folder tree (a relative path)
+			if (!ContentPathUnderAlias(Path, "$objects$", NewPath))
+			{
+				Msg("! Drop: %s is not under $objects$", Path.c_str());
+				return;
+			}
 			NewPath = NewPath.substr(0, NewPath.length() - 7);
 
 			string256 namebuffer;
@@ -160,8 +168,12 @@ void DragDrop(const xr_string& Path, int Type)
 		}
 		else if (Type == OBJCLASS_GROUP)
 		{
-			FS.update_path(fn, "$groups$", fn);
-			xr_string NewPath = Path.substr(Path.find(fn) + xr_strlen(fn));
+			xr_string NewPath; // Infernis: also from a folder the content browser opened from its folder tree (a relative path)
+			if (!ContentPathUnderAlias(Path, "$groups$", NewPath))
+			{
+				Msg("! Drop: %s is not under $groups$", Path.c_str());
+				return;
+			}
 			NewPath = NewPath.substr(0, NewPath.length() - 6);
 
 			string256 namebuffer;

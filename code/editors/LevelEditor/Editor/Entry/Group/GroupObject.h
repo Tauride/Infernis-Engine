@@ -19,6 +19,9 @@ class CGroupObject: public CCustomObject
     bool			LL_AppendObject		(CCustomObject* object);
     bool			AppendObjectLoadCB	(CCustomObject* object);
     shared_str		m_ReferenceName_;
+    // Infernis: an open group of an SoC scene (GSC's version 0x0011) names its members, which live in the parts
+    // of their own tools; they are attached once the whole scene is loaded (ResolveOpenMembers).
+    xr_vector<shared_str> m_OpenMemberNames;
 	void 			ReferenceChange		(PropValue* sender);
 	void   OnFreezeAllClick	(ButtonValue* sender, bool& bModif, bool& bSafe);
     void			ClearInternal			(ObjectsInGroup& v);
@@ -34,6 +37,8 @@ public:
     void			UngroupObjects	();
     u32				GetObjects		(ObjectList& lst);
     IC int			ObjectInGroupCount(){return m_ObjectsInGroup.size();}
+    bool			HasOpenMembers	() const {return !m_OpenMemberNames.empty();}
+    u32				ResolveOpenMembers();
 
     bool			SetReference	(const char* nm);
 	virtual const char*  RefName			(){return m_ReferenceName_.size()?m_ReferenceName_.c_str():"group";}

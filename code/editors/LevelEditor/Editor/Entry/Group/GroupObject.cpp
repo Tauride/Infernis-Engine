@@ -222,41 +222,22 @@ bool CGroupObject::LoadStream(IReader& F)
 	// objects
 	if (tmp_flags.test(1<<0))
 	{
+		// Infernis: the names are the members' object names (GSC's SDK), not group files (IX-Ray read them as
+		// references to .group files, which an SoC scene does not have). Attached after loading.
 		R_ASSERT(F.find_chunk(GROUPOBJ_CHUNK_OPEN_OBJECT_LIST));
 		u32 cnt = F.r_u32();
 		xr_string 	tmp;
 		for (u32 k = 0; k < cnt; k++)
 		{
 			F.r_stringZ(tmp);
-
-			string256 namebuffer;
-			Scene->GenObjectName(OBJCLASS_SCENEOBJECT, namebuffer, tmp.c_str());
-			CGroupObject* obj = new CGroupObject((LPVOID)0, namebuffer);
-
-			if (obj->SetReference(tmp.c_str()))
-			{
-				string256 			namebuffer;
-				Scene->GenObjectName(OBJCLASS_SCENEOBJECT, namebuffer, tmp.c_str());
-				obj->SetName(namebuffer);
-			}
-
-			if (!obj->Valid()) 
-			{
-				xr_delete(obj);
-			}
-			else
-			{
-				SGroupObjectItem Obj = {};
-				Obj.pObject = obj;
-				m_ObjectsInGroup.push_back(Obj);
-			}
+			m_OpenMemberNames.push_back(tmp.c_str());
 		}
 	}
 	else
 	{
 		Scene->ReadObjectsStream(F,GROUPOBJ_CHUNK_OBJECT_LIST, EScene::TAppendObject(this, &CGroupObject::AppendObjectLoadCB),0);
 	}
-	VERIFY(m_ObjectsInGroup.size());
+	VERIFY(m_ObjectsInGroup.size() || m_OpenMemberNames.size());
 
 	if (F.find_chunk(GROUPOBJ_CHUNK_REFERENCE))	
 	{
@@ -276,6 +257,26 @@ bool CGroupObject::LoadStream(IReader& F)
 	}
 
 	return 			true;
+}
+
+// Infernis: attaches the members an open group named (see LoadStream). Members that the scene no longer has (an
+// SoC scene's spawn is replaced by a decompiled one, whose objects may be named otherwise) are left out. Returns the
+// number attached.
+u32 CGroupObject::ResolveOpenMembers()
+{
+	u32 attached = 0, missing = 0;
+	for (const shared_str& name : m_OpenMemberNames)
+	{
+		CCustomObject* object = Scene->FindObjectByName(name.c_str(), (CCustomObject*)0);
+		if (object && object != this && !object->GetOwner() && object->CanAttach() && LL_AppendObject(object))
+			++attached;
+		else
+			++missing;
+	}
+	if (missing)
+		Msg("~ Group '%s': %u of %u members not in the scene", GetName(), missing, u32(m_OpenMemberNames.size()));
+	m_OpenMemberNames.clear();
+	return attached;
 }
 
 void CGroupObject::SaveStream(IWriter& F)

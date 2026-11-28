@@ -815,7 +815,7 @@ bool EScene::LoadLTX(const char* map_name, bool bUndo)
 	UI->GeneralTabs[0] = { LevelPath, []()->bool {return Scene->IsUnsaved(); } };
 	full_name = map_name;
 
-	ELog.Msg( mtInformation, "EScene: loading '%s'", map_name);
+	ELog.Msg( mtInformation, "EScene: loading '%s'", FS.log_path(map_name));
 
 	if (FS.TryLoad(full_name.c_str()))
 	{
@@ -915,7 +915,7 @@ bool EScene::Load(const char* map_name, bool bUndo)
 	xr_string full_name;
 	full_name = map_name;
 
-	ELog.Msg( mtInformation, "EScene: loading '%s'", map_name);
+	ELog.Msg( mtInformation, "EScene: loading '%s'", FS.log_path(map_name));
 	if (  FS.TryLoad(full_name.c_str()))
 	{
 		CTimer T; 
@@ -997,6 +997,24 @@ bool EScene::Load(const char* map_name, bool bUndo)
 			}
 		}
 		
+		// Infernis: SoC scenes' open groups name members that other parts hold; attach them now. A group left
+		// without members (all of them gone from the scene) is removed.
+		{
+			ObjectList empty_groups;
+			for (CCustomObject* object : ListObj(OBJCLASS_GROUP))
+			{
+				CGroupObject* group = smart_cast<CGroupObject*>(object);
+				if (group && group->HasOpenMembers() && !group->ResolveOpenMembers())
+					empty_groups.push_back(group);
+			}
+			for (CCustomObject* group : empty_groups)
+			{
+				Msg("~ Group '%s' removed: none of its members is in the scene", group->GetName());
+				RemoveObject(group, false, true);
+				xr_delete(group);
+			}
+		}
+
 		// snap list
 		if (F->find_chunk(CHUNK_SNAPOBJECTS))
 		{

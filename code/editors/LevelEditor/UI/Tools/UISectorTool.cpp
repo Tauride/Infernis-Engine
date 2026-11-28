@@ -37,7 +37,7 @@ void UISectorTool::Draw()
 			//XRay::ImGui::Separator();
 			if (XRay::ImGui::Button("Recalculate Portals", { SizeX, 0 }))
 			{
-				LUI->LoaderEvent.run
+				LUI->RunBetweenFrames
 				(
 					[]() 
 					{
@@ -50,7 +50,8 @@ void UISectorTool::Draw()
 						}
 
 						ELog.DlgMsg(mtInformation, "Recalculated portals error! Portals is empty...");
-					}
+					},
+					"Recalculate Portals"
 				);
 			}
 			ImGui::SameLine(0, ItemSpacingX);

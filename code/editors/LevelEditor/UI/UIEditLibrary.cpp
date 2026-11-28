@@ -479,6 +479,124 @@ void UIEditLibrary::GenerateLODNow(const SharedStrVec& props, bool bHighQuality)
 		ELog.DlgMsg(mtInformation, "+ '%u' LOD's succesfully created.", lodsCnt);
 }
 
+bool UIEditLibrary::MakeObjectThumbnail(const shared_str& Name)
+{
+	ChangeReference(SharedStrVec{ Name });
+	CSceneObject* SO = m_pEditObjects.size() == 1 ? m_pEditObjects[0] : nullptr;
+	CEditableObject* O = SO ? SO->GetReference() : nullptr;
+	if (!O || !O->GetBox().is_valid())
+	{
+		Msg("! Thumbnail: cannot load object '%s'", Name.c_str());
+		return false;
+	}
+	// (the object's own box, where the preview puts it: the scene object's box is empty until it has run a frame)
+	Fbox Box = O->GetBox();
+	Box.xform(SO->_Transform());
+
+	// a camera in front, to the right and above, framing the object's bounding sphere (60 degrees)
+	Fvector Center, Dir, Up, Pos;
+	Box.getcenter(Center);
+	const float Radius = std::max(Box.getradius(), 0.05f);
+	const float Fov = deg2rad(60.f);
+	const float Distance = Radius / std::sin(Fov * 0.5f) * 1.05f;
+	Dir.setHP(deg2rad(-135.f), deg2rad(-25.f));
+	Up.set(0.f, 1.f, 0.f);
+	Pos.mad(Center, Dir, -Distance);
+	Fmatrix View, Project;
+	View.build_camera_dir(Pos, Dir, Up);
+	Project.build_projection(Fov, 1.f, std::max(Distance - Radius * 1.5f, 0.02f), Distance + Radius * 1.5f);
+
+	Fmatrix SaveProject = EDevice->mProject, SaveView = EDevice->mView, SaveFull = EDevice->mFullTransform;
+	// unlit, as Make LOD renders its views (CreateLODSamples): the scene's lights are not the object's (and with no
+	// level there are none: the object came out black on black), on a grey background
+	const Flags32 SaveFlags = psDeviceFlags;
+	const u32 SaveFill = EDevice->dwFillMode, SaveShade = EDevice->dwShadeMode, SaveClear = EPrefs->scene_clear_color;
+	psDeviceFlags.zero();
+	psDeviceFlags.set(rsFilterLinear, true);
+	EDevice->dwFillMode = D3DFILL_SOLID;
+	EDevice->dwShadeMode = D3DSHADE_GOURAUD;
+	EPrefs->scene_clear_color = 0x00505050;
+	RCache.set_xform_project(Project);
+	RCache.set_xform_view(View);
+	EDevice->mFullTransform.mul(Project, View);
+
+	U32Vec Pixels;
+	const u32 Size = 256;
+	const bool Made = EDevice->MakeScreenshot(Pixels, Size, Size);
+
+	psDeviceFlags = SaveFlags;
+	EDevice->dwFillMode = SaveFill;
+	EDevice->dwShadeMode = SaveShade;
+	EPrefs->scene_clear_color = SaveClear;
+	RCache.set_xform_view(SaveView);
+	RCache.set_xform_project(SaveProject);
+	EDevice->mFullTransform = SaveFull;
+	::Render->ViewBase.CreateFromMatrix(SaveFull, FRUSTUM_P_ALL);
+
+	if (!Made)
+	{
+		Msg("! Thumbnail: cannot render object '%s'", Name.c_str());
+		return false;
+	}
+	// opaque: the capture keeps the clear colour's alpha (0), and the browser draws thumbnails with their alpha
+	u32 Drawn = 0;
+	for (u32& Pixel : Pixels)
+	{
+		Drawn += (Pixel & 0x00ffffff) != (Pixels[0] & 0x00ffffff);
+		Pixel |= 0xff000000;
+	}
+	if (!Drawn)
+		Msg("! Thumbnail: object '%s' rendered nothing (its thumbnail is the background alone)", Name.c_str());
+	string_path ObjectFile, ThmFile;
+	FS.update_path(ObjectFile, _objects_, ChangeFileExt(Name.c_str(), ".object").c_str());
+	FS.update_path(ThmFile, _objects_, ChangeFileExt(Name.c_str(), ".thm").c_str()); // (Save takes it as it is)
+	EObjectThumbnail Thumbnail(ThmFile, false);
+	Thumbnail.CreateFromData(Pixels.data(), Size, Size, O->GetFaceCount(), O->GetVertexCount());
+	Thumbnail.Save(FS.get_file_age(ObjectFile));
+	O->OnDeviceDestroy(); // (its textures and buffers: the next objects need the memory)
+	return true;
+}
+
+void UIEditLibrary::MakeMissingThumbnails()
+{
+	FS_FileSet Objects;
+	SharedStrVec Missing;
+	if (Lib.GetObjects(Objects))
+	{
+		for (const FS_File& File : Objects)
+		{
+			string_path Thm;
+			FS.update_path(Thm, _objects_, ChangeFileExt(File.name.c_str(), ".thm").c_str());
+			if (!FS.TryLoad(Thm))
+				Missing.push_back(File.name.c_str());
+		}
+	}
+	if (Missing.empty())
+	{
+		ELog.DlgMsg(mtInformation, "Every object has a thumbnail.");
+		return;
+	}
+
+	Show();
+	const bool Preview = Form->m_Preview;
+	Form->m_Preview = true; // rendered from the library's preview of the object
+	u32 Made = 0;
+	SPBItem* Progress = UI->ProgressStart(float(Missing.size()), "Making thumbnails");
+	for (const shared_str& Name : Missing)
+	{
+		Progress->Inc(Name.c_str());
+		Made += Form->MakeObjectThumbnail(Name) ? 1 : 0;
+		if (UI->NeedAbort())
+			break;
+	}
+	UI->ProgressEnd(Progress);
+	Form->ChangeReference({});
+	Form->m_Preview = Preview;
+	Close();
+	ELog.DlgMsg(Made == Missing.size() ? mtInformation : mtError, "Thumbnails made: %u of %u objects without one%s",
+		Made, u32(Missing.size()), Made == Missing.size() ? "." : " (see the log).");
+}
+
 static xr_task_group LODTask;
 void UIEditLibrary::MakeLOD(bool bHighQuality)
 {
@@ -662,6 +780,12 @@ void UIEditLibrary::DrawRightBar()
 				ImGui::PopStyleVar();
 			}
 		}
+
+		// Infernis: every object without a thumbnail, between frames with the progress window
+		if (ImGui::Button("Make Missing Thumbnails", ImVec2(-1, 0)))
+			LUI->RunBetweenFrames([]() { UIEditLibrary::MakeMissingThumbnails(); }, "Make Missing Thumbnails");
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("A thumbnail for every library object that has none (the content browser's previews)");
 
 		if (ImGui::Checkbox("Preview", &m_Preview))
 		{

@@ -293,7 +293,7 @@ void CBuild::Load(const b_params& Params, const IReader& _in_FS) {
                 string_path th_name;
                 FS.update_path(th_name, "$game_textures$",
                                strconcat(sizeof(th_name), th_name, N, ".thm"));
-                clMsg("processing: %s", th_name);
+                clMsg("processing: %s", FS.log_path(th_name));
                 IReader* THM = FS.r_open(th_name);
                 R_ASSERT2(THM, th_name);
 

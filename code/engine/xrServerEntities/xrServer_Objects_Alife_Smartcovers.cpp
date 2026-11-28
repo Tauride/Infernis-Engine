@@ -138,12 +138,9 @@ void CSE_SmartCover::FillProps(LPCSTR pref, PropItemVec& items) {
 #ifdef XRSE_FACTORY_EXPORTS
     PHelper().CreateFloat(items, PrepareKey(pref, *s_name, "hold position time"),
                           &m_hold_position_time, 0.f, 60.f);
-    // TODO: [imdex] fix this after shared_str remove
-    shared_str tmp(fp_data.smart_covers.begin()->c_str());
     RListValue* value =
         PHelper().CreateRList(items, PrepareKey(pref, *s_name, "description"), &m_description,
-                              &tmp, fp_data.smart_covers.size());
-    *fp_data.smart_covers.begin() = tmp.c_str();
+                              fp_data.smart_cover_list.data(), (u32)fp_data.smart_cover_list.size());
     value->OnChangeEvent.bind(this, &CSE_SmartCover::OnChangeDescription);
 
     PHelper().CreateFloat(items, PrepareKey(pref, *s_name, "enter min enemy distance"),

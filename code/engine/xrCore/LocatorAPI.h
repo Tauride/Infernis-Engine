@@ -166,6 +166,9 @@ public:
     FS_Path* get_path(LPCSTR path);
     FS_Path* append_path(LPCSTR path_alias, LPCSTR root, LPCSTR add, BOOL recursive);
     LPCSTR update_path(string_path& dest, LPCSTR initial, LPCSTR src);
+    // A path for log messages: the part after the file system's root ($fs_root$, the folder of fsgame.ltx), or the
+    // path as it is when it lies elsewhere
+    LPCSTR log_path(LPCSTR full_path);
 
     int file_list(FS_FileSet& dest, LPCSTR path, u32 flags = FS_ListFiles, LPCSTR mask = 0);
 

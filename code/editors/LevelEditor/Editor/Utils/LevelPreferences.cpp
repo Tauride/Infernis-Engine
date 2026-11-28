@@ -89,6 +89,14 @@ void CLevelPreferences::Load()
 		GetSafe(*comp, "xrDO", Compiler_xrDO);
 	}
 
+	if (const auto* install = GetObjectSafe(JSONData, "Install"))
+	{
+		GetSafe(*install, "Path", InstallPath);
+		GetSafe(*install, "SpawnName", InstallSpawnName);
+		GetSafe(*install, "Resources", InstallResources);
+		GetSafe(*install, "Skip", InstallSkip);
+	}
+
 	if (const auto* cb = GetObjectSafe(JSONData, "ContentBrowser"))
 	{
 		GetSafe(*cb, "CurPath", GContentView->CurrentDir);
@@ -162,6 +170,11 @@ void CLevelPreferences::Save()
 	JSONData["Compilers Path"]["xrLC"] = Compiler_xrLC.c_str();
 	JSONData["Compilers Path"]["xrAI"] = Compiler_xrAI.c_str();
 	JSONData["Compilers Path"]["xrDO"] = Compiler_xrDO.c_str();
+
+	JSONData["Install"]["Path"] = InstallPath.c_str();
+	JSONData["Install"]["SpawnName"] = InstallSpawnName.c_str();
+	JSONData["Install"]["Resources"] = InstallResources.c_str();
+	JSONData["Install"]["Skip"] = InstallSkip.c_str();
 
 	JSONData["ContentBrowser"]["CurPath"] = GContentView->CurrentDir;
 	JSONData["ContentBrowser"]["ISEPath"] = GContentView->VirtualPath;

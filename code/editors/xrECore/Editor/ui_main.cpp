@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <imgui_internal.h> // (ImGuiContext::WithinFrameScope, ImHashStr: the busy frame)
 #include "xrEngine/xr_input.h"
 #include "UI_ToolsCustom.h"
 
@@ -807,6 +808,123 @@ void TUI::ProgressDraw()
 		// progress
 		ProgressStatus = fis_zero(m) ? 0 : (int)((p / m) * 100);
 	}
+	DrawBusyFrame();
+}
+
+// The window events taken by the busy frames, handed back to the main loop when the job ends
+static xr_vector<SDL_Event> BusyDeferredEvents;
+
+void TUI::BusyBegin(const char* Title)
+{
+	if (m_BusyDepth++ > 0)
+		return;
+	m_BusyTitle = Title ? Title : "Working";
+	m_BusyLastLine.clear();
+	m_BusyThread = GetCurrentThreadId();
+	m_BusyStart = SDL_GetTicks();
+	m_BusyLastDraw = 0;
+	DrawBusyFrame(true); // (at once: the job's first steps may not report)
+}
+
+void TUI::BusyEnd()
+{
+	if (m_BusyDepth == 0 || --m_BusyDepth > 0)
+		return;
+	for (SDL_Event& Event : BusyDeferredEvents)
+		SDL_PushEvent(&Event);
+	BusyDeferredEvents.clear();
+	m_Flags.set(flRedraw, true);
+}
+
+void TUI::BusyLogLine(const char* Line)
+{
+	if (m_BusyDepth == 0 || GetCurrentThreadId() != m_BusyThread || !Line || !Line[0])
+		return;
+	m_BusyLastLine = Line;
+	DrawBusyFrame();
+}
+
+void TUI::DrawBusyFrame(bool Force)
+{
+	// Only on the job's own thread, outside a frame of the editor's (a job may render, e.g. Make LOD) and not from
+	// within this one (it logs on a device error)
+	if (m_BusyDepth == 0 || m_BusyDrawing || GetCurrentThreadId() != m_BusyThread || !REDevice || g_bRendering)
+		return;
+	ImGuiContext* Context = ImGui::GetCurrentContext();
+	if (!Context || Context->WithinFrameScope)
+		return;
+
+	const u64 Now = SDL_GetTicks();
+	if (!Force && Now - m_BusyLastDraw < 125)
+		return;
+	m_BusyLastDraw = Now;
+	m_BusyDrawing = true;
+
+	SDL_Event Event;
+	while (SDL_PollEvent(&Event))
+	{
+		if ((Event.type >= SDL_EVENT_WINDOW_FIRST && Event.type <= SDL_EVENT_WINDOW_LAST) || Event.type == SDL_EVENT_QUIT)
+			BusyDeferredEvents.push_back(Event);
+		else if (Event.type == SDL_EVENT_KEY_UP) // (a key held down when the job started is released)
+			KeyUp(Event.key.scancode, GetShiftState());
+		else if (Event.type != SDL_EVENT_KEY_DOWN) // (no shortcuts while a job runs)
+			ProcessEvent(&Event);
+	}
+
+	if (EDevice->Begin())
+	{
+		RCache.set_RT(HW.pBaseRT);
+		GRHI->SetDepthStencilView(HW.pBaseZB);
+		CHK_DX(REDevice->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_RGBA(24, 24, 28, 255), 1, 0));
+		g_bRendering = false;
+
+		BeginFrame();
+		ImGui::NewFrame();
+
+		const ImGuiViewport* View = ImGui::GetMainViewport();
+		ImGui::SetNextWindowPos(ImVec2(View->Pos.x + View->Size.x * 0.5f, View->Pos.y + View->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(ScaleByDpi(560.f), 0.f), ImGuiCond_Always);
+		const ImGuiWindowFlags Flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+			ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize;
+		if (ImGui::Begin((m_BusyTitle + "###EditorBusy").c_str(), nullptr, Flags))
+		{
+			// the main dock space (XrUIManager::Draw: the window "MyDockspace" and its ID of the same name), kept
+			// alive: otherwise the windows docked into it are undocked
+			ImGui::DockSpace(ImHashStr("MyDockspace", 0, ImHashStr("MyDockspace")), ImVec2(0, 0), ImGuiDockNodeFlags_KeepAliveOnly);
+
+			// every progress item, the outer steps first
+			bool LineShown = false;
+			for (SPBItem* Item : m_ProgressItems)
+			{
+				xr_string Text;
+				float Progress, Max;
+				Item->GetInfo(Text, Progress, Max);
+				ImGui::TextWrapped("%s", Text.c_str());
+				LineShown |= Text == m_BusyLastLine;
+				string64 Overlay;
+				xr_sprintf(Overlay, "%.0f / %.0f", Progress, Max);
+				ImGui::ProgressBar(fis_zero(Max) ? 0.f : std::min(Progress / Max, 1.f), ImVec2(-1, 0), Overlay);
+			}
+			// the last log line, unless it is a progress item's (they log their text)
+			if (!LineShown && !m_BusyLastLine.empty())
+			{
+				if (!m_ProgressItems.empty())
+					ImGui::Separator();
+				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+				ImGui::TextWrapped("%s", m_BusyLastLine.c_str());
+				ImGui::PopStyleColor();
+			}
+
+			const u32 Seconds = u32((Now - m_BusyStart) / 1000);
+			ImGui::Text("%u:%02u", Seconds / 60, Seconds % 60);
+		}
+		ImGui::End();
+
+		EndFrame();
+		EDevice->End();
+	}
+
+	m_BusyDrawing = false;
 }
 
 TUI::Viewport& TUI::CurrentView()

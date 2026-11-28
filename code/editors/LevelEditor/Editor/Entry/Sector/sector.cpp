@@ -442,16 +442,48 @@ void CSector::LoadSectorDef(IReader* F)
 	}
 
 	F->r_stringZ(m_name, sizeof(m_name));
-	sitem.mesh = sitem.object->GetReference()->FindMeshByName(m_name);
+	if (!AddItemMeshes(sitem, o_name, m_name))
+		m_bHasLoadError = true;
+}
+
+// Infernis: an item names one mesh of its object. When the object no longer has a mesh of that name (SoC's
+// scenes keep their trees as one mesh "trees"; the object packs have them re-saved as "<name>_1", "<name>_2"),
+// the sector takes all of the object's meshes, so the object stays in the sector it was in.
+bool CSector::AddItemMeshes(CSectorItem& sitem, const char* o_name, const char* m_name)
+{
+	CEditableObject* ref = sitem.object->GetReference();
+	sitem.mesh = ref->FindMeshByName(m_name);
 	sitem.MeshName = m_name;
-	if (sitem.mesh == 0)
+	if (sitem.mesh)
+	{
+		sector_items.push_back(sitem);
+		return true;
+	}
+	if (ref->Meshes().empty())
 	{
 		ELog.Msg(mtError, "Sector Item contains object '%s' mesh '%s' - can't load.\nMesh not found.", o_name, m_name);
-		m_bHasLoadError = true;
-		return;
+		return false;
 	}
+	for (CEditableMesh* mesh : ref->Meshes())
+	{
+		bool known = false;
+		for (const CSectorItem& item : sector_items)
+			known |= item.object == sitem.object && item.mesh == mesh;
+		if (!known)
+			sector_items.push_back(CSectorItem(sitem.object, mesh, mesh->Name()));
+	}
+	if (!m_MeshFallbacks++)
+		Msg("~ Sector '%s': object '%s' has no mesh '%s', all its %u meshes taken", GetName(), o_name, m_name,
+			u32(ref->Meshes().size()));
+	return true;
+}
 
-	sector_items.push_back(sitem);
+void CSector::ReportMeshFallbacks()
+{
+	if (m_MeshFallbacks > 1)
+		Msg("~ Sector '%s': %u items in all took their object's meshes (the named mesh missing)", GetName(),
+			m_MeshFallbacks);
+	m_MeshFallbacks = 0;
 }
 
 void CSector::LoadSectorDefLTX(CInifile& ini, const char* sect_name, u32 item_idx)
@@ -488,17 +520,8 @@ void CSector::LoadSectorDefLTX(CInifile& ini, const char* sect_name, u32 item_id
 	sprintf(buff, "item_mesh_name_%.4d", item_idx);
 	m_name = ini.r_string(sect_name, buff);
 
-	sitem.mesh = sitem.object->GetReference()->FindMeshByName(m_name);
-	sitem.MeshName = m_name;
-
-	if (sitem.mesh == 0)
-	{
-		ELog.Msg(mtError, "Sector Item contains object '%s' mesh '%s' - can't load.\nMesh not found.", o_name, m_name);
+	if (!AddItemMeshes(sitem, o_name, m_name))
 		m_bHasLoadError = true;
-		return;
-	}
-
-	sector_items.push_back(sitem);
 }
 
 bool CSector::LoadLTX(CInifile& ini, const char* sect_name)
@@ -521,6 +544,7 @@ bool CSector::LoadLTX(CInifile& ini, const char* sect_name)
 	{
 		LoadSectorDefLTX(ini, sect_name, i);
 	}
+	ReportMeshFallbacks();
 
 	if(version>=0x0012)
 		m_map_idx 				= ini.r_u8(sect_name, "change_map_to_idx");
@@ -564,7 +588,9 @@ bool CSector::LoadStream(IReader& F)
 
 	char buf[1024];
 	R_ASSERT(F.r_chunk(SECTOR_CHUNK_VERSION,&version));
-	if( version!=0x0011 ){
+	// Infernis: and the version SaveStream writes. Undo and redo reload the scene from SaveStream's data (the undo
+	// stack's files): with 0x0011 alone every sector failed there and was dropped, and the portals with them.
+	if( version!=0x0011 && version!=SECTOR_VERSION ){
 		ELog.Msg( mtError, "CSector: Unsupported version.");
 		return false;
 	}
@@ -587,6 +613,7 @@ bool CSector::LoadStream(IReader& F)
 		}
 		OBJ->close();
 	}
+	ReportMeshFallbacks();
 
 	if(F.find_chunk	(SECTOR_CHUNK_MAP_IDX))
 		m_map_idx		= F.r_u8();

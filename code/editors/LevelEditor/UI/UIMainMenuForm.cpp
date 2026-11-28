@@ -3,6 +3,7 @@
 
 #include "../Nodes/UIMacroView.h"
 #include "../Editor/Utils/ReferenceReplacer.h"
+#include "../Editor/LevelInstall.h"
 
 #include "xrEUI/xrUITheme.h"
 #include "xrEUI/Windows/Help.h"
@@ -265,6 +266,18 @@ void UIMainMenuForm::Draw()
 					ImGui::EndMenu();
 				}
 
+				ImGui::EndMenu();
+			}
+			// Infernis: the compiled level and the game spawn into a game (LevelInstall.h)
+			if (ImGui::BeginMenuI("Install", ICON_FA_FILE_EXPORT))
+			{
+				if (ImGui::MenuItem("Install Current Level", ""))
+					LUI->RunBetweenFrames([]() { LevelInstall::InstallLevel(); }, "Install Current Level");
+				if (ImGui::MenuItem("Install Game Spawn", ""))
+					LUI->RunBetweenFrames([]() { LevelInstall::InstallSpawn(); }, "Install Game Spawn");
+				ImGui::Separator();
+				if (ImGui::MenuItem("Configure...", ""))
+					LevelInstall::ShowConfigure();
 				ImGui::EndMenu();
 			}
 			if (bDisable)

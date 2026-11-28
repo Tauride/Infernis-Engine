@@ -665,12 +665,13 @@ CCommandVar CommandBuild(CCommandVar p1, CCommandVar p2)
 		{
 			LUI->LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LUI->RunBetweenFrames
 			(
 				[]()
 				{
 					Builder.Compile(false);
-				}
+				},
+				"Make All"
 			);
 
 			return true;
@@ -712,12 +713,13 @@ CCommandVar CommandMakeGame(CCommandVar p1, CCommandVar p2)
 		{
 			LUI->LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LUI->RunBetweenFrames
 			(
 				[]()
 				{
 					Builder.MakeGame();
-				}
+				},
+				"Make Game"
 			);
 
 			return true;
@@ -737,12 +739,13 @@ CCommandVar CommandMakePuddles(CCommandVar p1, CCommandVar p2)
 		{
 			LUI->LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LUI->RunBetweenFrames
 			(
 				[]()
 				{
 					Builder.MakePuddles();
-				}
+				},
+				"Make Puddles"
 			);
 
 			return true;
@@ -762,12 +765,13 @@ CCommandVar CommandMakeDetails(CCommandVar p1, CCommandVar p2)
 		{
 			LUI->LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LUI->RunBetweenFrames
 			(
 				[]()
 				{
 					Builder.MakeDetails();
-				}
+				},
+				"Make Details"
 			);
 
 			return true;
@@ -788,12 +792,13 @@ CCommandVar CommandMakeHOM(CCommandVar p1, CCommandVar p2)
 		{
 			LUI->LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LUI->RunBetweenFrames
 			(
 				[]()
 				{
 					Builder.MakeHOM();
-				}
+				},
+				"Make HOM"
 			);
 
 			return true;
@@ -814,12 +819,13 @@ CCommandVar CommandMakeSOM(CCommandVar p1, CCommandVar p2)
 		{
 			LUI->LoaderEvent.wait();
 
-			LUI->LoaderEvent.run
+			LUI->RunBetweenFrames
 			(
 				[]()
 				{
 					Builder.MakeSOM();
-				}
+				},
+				"Make SOM"
 			);
 
 			return true;

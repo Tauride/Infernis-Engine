@@ -125,6 +125,11 @@ void CBuild::PreOptimize() {
     }
 
     Status("Removing degenerated/duplicated faces...");
+    // -skip_invalid_faces (IX-Ray's LC_SkipInvalidFaces): a face that fails the check (an area under EPS, texture
+    // coordinates under half a texel, no normal) is removed instead of stopping the build. GSC's SoC scenes have
+    // a few such slivers (Cordon: 26, area about 1e-5 m2).
+    const bool skip_invalid = !!strstr(Core.Params, "-skip_invalid_faces");
+    u32 invalid_removed = 0;
     g_bUnregister = false;
     for (u32 it = 0; it < lc_global_data()->g_faces().size(); it++) {
         R_ASSERT(it >= 0 && it < (int)lc_global_data()->g_faces().size());
@@ -134,13 +139,21 @@ void CBuild::PreOptimize() {
             Fremoved++;
         } else {
             // Check validity
+            const u32 invalid_before = InvalideFaces();
             F->Verify();
+            if (skip_invalid && InvalideFaces() != invalid_before) {
+                lc_global_data()->destroy_face(lc_global_data()->g_faces()[it]);
+                invalid_removed++;
+            }
         }
         Progress(float(it) / float(lc_global_data()->g_faces().size()));
     }
-    if (InvalideFaces()) {
+    if (invalid_removed)
+        clMsg("* %d invalid faces removed (-skip_invalid_faces)", invalid_removed);
+    if (InvalideFaces() > invalid_removed) {
         err_save();
-        Debug.fatal(DEBUG_INFO, "* FATAL: %d invalid faces. Compilation aborted", InvalideFaces());
+        Debug.fatal(DEBUG_INFO, "* FATAL: %d invalid faces. Compilation aborted (-skip_invalid_faces removes them)",
+                    InvalideFaces() - invalid_removed);
     }
 
     Status("Adjacency check...");

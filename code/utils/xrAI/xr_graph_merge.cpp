@@ -442,7 +442,7 @@ void read_levels(CInifile* Ini, xr_set<CLevelInfo>& levels, bool rebuild_graph,
         xr_strcpy(S, _S);
         strlwr(S);
 
-        if (needed_levels) {
+        if (needed_levels && !needed_levels->empty()) { // (an empty list: all the levels)
             bool found = false;
             xr_vector<LPCSTR>::const_iterator I = needed_levels->begin();
             xr_vector<LPCSTR>::const_iterator E = needed_levels->end();
@@ -520,6 +520,10 @@ LPCSTR generate_temp_file_name(LPCSTR header0, LPCSTR header1, string_path& buff
 }
 
 void fill_needed_levels(LPSTR levels, xr_vector<LPCSTR>& result) {
+    // Infernis: no names (xrAI -s alone) is no list, i.e. all the levels (read_levels); it was one empty name,
+    // which no level has, and the spawn stopped with no levels
+    if (!levels[0])
+        return;
     LPSTR I = levels;
     for (LPSTR J = I;; ++I) {
         if (*I != ',') {

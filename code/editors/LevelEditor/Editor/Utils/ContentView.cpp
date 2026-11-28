@@ -958,27 +958,16 @@ void CContentView::DrawOtherDir(size_t& HorBtnIter, const size_t IterCount, xr_s
 				}
 				else if (FilePath.File.extension() == ".tga")
 				{
-					string_path fn = {};
-					FS.update_path(fn, _textures_, "");
 					xr_string OldPath = FilePath.File;
-
-					auto CharIndex = OldPath.find(fn);
-					if (CharIndex != xr_string::npos)
+					xr_string NewPath;
+					if (ContentPathUnderAlias(OldPath, _textures_, NewPath))
 					{
-						xr_string NewPath = OldPath.substr(OldPath.find(fn) + xr_strlen(fn));
 						NewPath = NewPath.substr(0, NewPath.find_last_of("."));
 						ExecCommand(COMMAND_IMAGE_EDITOR_SELECT, NewPath, false);
 					}
-					else
+					else if (ContentPathUnderAlias(OldPath, _import_, NewPath))
 					{
-						FS.update_path(fn, _import_, "");
-						CharIndex = OldPath.find(fn);
-
-						if (CharIndex != xr_string::npos)
-						{
-							xr_string NewPath = OldPath.substr(OldPath.find(fn) + xr_strlen(fn));
-							ExecCommand(COMMAND_IMAGE_EDITOR_SELECT, NewPath, true);
-						}
+						ExecCommand(COMMAND_IMAGE_EDITOR_SELECT, NewPath, true);
 					}
 				}
 			}
@@ -1888,6 +1877,28 @@ bool CContentView::DrawContext(const xr_path& Path)
 	return true;
 }
 
+// Infernis: a file's path under an FS alias's folder, from the browser's path of it: absolute (the breadcrumb's, in
+// lower case) or relative to the working folder (the folder tree's, "rawdata\objects\..."), as the browser lists
+// them. IX-Ray looked for the alias's absolute path inside the browser's path, so the files of a folder opened from
+// the folder tree never matched: objects and groups there had no preview.
+bool ContentPathUnderAlias(const xr_string& BrowserPath, LPCSTR Alias, xr_string& Relative)
+{
+	string_path Root = {};
+	FS.update_path(Root, Alias, "");
+	auto Lower = [](std::string S) { std::transform(S.begin(), S.end(), S.begin(), [](unsigned char C) { return char(tolower(C)); }); return S; };
+	std::error_code Error;
+	std::string Full = Lower(std::filesystem::absolute(BrowserPath.c_str(), Error).lexically_normal().string());
+	std::string Base = Lower(std::filesystem::path(Root).lexically_normal().string());
+	if (Error || Base.empty())
+		return false;
+	if (Base.back() != '\\')
+		Base += '\\';
+	if (Full.compare(0, Base.size(), Base) != 0)
+		return false;
+	Relative = Full.substr(Base.size()).c_str();
+	return true;
+}
+
 CContentView::IconData & CContentView::GetTexture(const xr_string & IconPath)
 {
 	if (Icons.contains(IconPath))
@@ -1964,12 +1975,10 @@ CContentView::IconData & CContentView::GetTexture(const xr_string & IconPath)
 		}
 		else if (IconPath.ends_with(".object"))
 		{
-			string_path fn = {};
-			FS.update_path(fn, _objects_, fn);
 			Icons[IconPath] = Icons["object"];
 
-			if(IconPath.find(fn) != xr_string::npos) {
-				xr_string NewPath = IconPath.substr(IconPath.find(fn) + xr_strlen(fn));
+			xr_string NewPath;
+			if (ContentPathUnderAlias(IconPath, _objects_, NewPath)) {
 
 				EObjectThumbnail* m_Thm = (EObjectThumbnail*)ImageLib.CreateThumbnail(NewPath.data(), EImageThumbnail::ETObject);
 				CTexture* TempTexture = new CTexture();
@@ -1991,13 +2000,11 @@ CContentView::IconData & CContentView::GetTexture(const xr_string & IconPath)
 		}
 		else if (IconPath.ends_with(".group"))
 		{
-			string_path fn = {};
-			FS.update_path(fn, _groups_, "");
 			Icons[IconPath] = Icons["object"];
 
-			if (IconPath.find(fn) != xr_string::npos)
+			xr_string NewPath;
+			if (ContentPathUnderAlias(IconPath, _groups_, NewPath))
 			{
-				xr_string NewPath = IconPath.substr(IconPath.find(fn) + xr_strlen(fn));
 
 				EGroupThumbnail* m_Thm = new EGroupThumbnail(NewPath.data());
 				CTexture* TempTexture = new CTexture();
@@ -2028,7 +2035,8 @@ CContentView::IconData & CContentView::GetTexture(const xr_string & IconPath)
 				RHITextureDesc Desc;
 				Desc.Width = BtnSize.x;
 				Desc.Height = BtnSize.x;
-				Desc.Format = ERHI_FORMAT::R8G8B8A8_UNORM;
+				// Infernis: DXTUtils::GitPixels gives 0xAARRGGBB words (blue first in memory)
+				Desc.Format = ERHI_FORMAT::B8G8R8A8_UNORM;
 				Desc.MipLevels = 1;
 				Desc.ArraySize = 1;
 				Desc.Usage = ERHI_USAGE::USAGE_DEFAULT;

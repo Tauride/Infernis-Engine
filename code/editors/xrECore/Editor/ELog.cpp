@@ -43,6 +43,9 @@ void  ELogCallback(const char* txt)
 	}
 
 	UILogForm::AddMessage(txt);
+
+	if (UI) // (a frame with the progress window while a job runs on the main thread: TUI::BusyBegin)
+		UI->BusyLogLine(txt);
 }
 //----------------------------------------------------
 inline TMsgDlgButtons MessageDlg(const char*text, TMsgDlgType mt, int btn)

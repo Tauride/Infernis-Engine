@@ -2,6 +2,7 @@
 #include "stdafx.h"
 #include "../../engine/xrEngine/xr_input.h"
 #include <shellapi.h> // CommandLineToArgvW
+#include "Editor/Splash.h"
 
 #include "../xrEProps/UIBoneView.h"
 
@@ -89,7 +90,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		return 0;
 	}
 
-	// Infernis: no splash screen (IX-Ray's comes from its launcher, xrPlay).
+	splash::Start(splash::EEditor::Actor, pCmdLine);
+	splash::SetProgressStatus(2, "Initializing Debugger");
 	Debug._initialize();
 
 	const char* FSName = "fs.ltx";
@@ -98,6 +100,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 	CoInitialize(nullptr);
 
+	splash::SetProgressStatus(5, "Core Initialization");
 	Core._initialize("Actor", ELogCallback, true, fsgame[0] ? fsgame : FSName);
 
 	// Infernis: unattended checks (-frames, -shot, -save; see EditorCommandLine.h), before the tools and the main
@@ -107,18 +110,25 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 	psDeviceFlags.set(rsFullscreen, false);
 
+	splash::SetProgressStatus(20, "Initializing Actor Tools");
 	Tools = new CActorTools();
 	ATools = (CActorTools*)Tools;
 
+	splash::SetProgressStatus(35, "Registering UI Commands");
 	UI = new CActorMain();
 	UI->RegisterCommands();
 
+	splash::SetProgressStatus(50, "Creating Main UI Form");
 	UIMainForm* MainForm = new UIMainForm();
 	::MainForm = MainForm;
 
+	splash::SetProgressStatus(75, "Loading Game Materials");
 	PGMLib->Load();
 
+	splash::SetProgressStatus(85, "Initializing UI");
 	UI->PushBegin(MainForm, false);
+
+	splash::SetProgressStatus(90, "Processing Command-Line Arguments");
 
 	// Infernis: -smooth legacy|edges|normals picks how vertex normals are made, before an object is loaded (as the
 	// Smooth buttons of the left bar do): legacy is the 3ds Max smoothing groups Shadow of Chornobyl's SDK used,
@@ -171,6 +181,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	ReadCommandLineValue(pCmdLine, "-export_omf ", ExportOMF);
 	if ((ExportOGF[0] || ExportOMF[0]) && CheckRun.FrameLimit <= 0)
 		Msg("! -export_ogf and -export_omf run on the last frame: give -frames <n> too");
+
+	splash::SetProgressStatus(100, "Finalizing");
+	splash::Close();
 
 	bool NeedExit = false;
 	while (!NeedExit && !UI->NeedQuit())

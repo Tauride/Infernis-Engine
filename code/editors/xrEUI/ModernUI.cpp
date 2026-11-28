@@ -45,7 +45,7 @@ std::array<ImColor, DarkBlueTheme.size()> VSTheme =
 std::array<ImColor, DarkBlueTheme.size()> DarkOrangeTheme =
 {
 	ImColor(77, 77, 77, 255),	   // Base Color
-	ImColor(199, 112, 26, 255),    // Accent Color
+	ImColor(255, 120, 0, 255),     // Accent Color (Infernis; IX-Ray: 199, 112, 26)
 	ImColor(0.f, 0.f, 0.f, 0.0f),  // ToolbarButtonTint
 	ImColor(0.f, 0.f, 0.f, 0.6f),  // BackgroundTint
 	ImColor(0.f, 0.f, 0.f, 0.5f),  // TableTint
@@ -94,7 +94,7 @@ XREUI_API ImColor XRay::ImGui::GetEditorColor(EEditorColors Color)
 
 	if (CurrentTheme == nullptr)
 	{
-		CurrentTheme = &DarkBlueTheme;
+		CurrentTheme = &DarkOrangeTheme; // Infernis: the default (IX-Ray: Dark Blue)
 	}
 	std::array<ImColor, DarkBlueTheme.size()>& DefaultTheme = *CurrentTheme;
 

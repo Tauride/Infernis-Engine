@@ -89,7 +89,12 @@ bool TUI_CustomControl::HiddenMode()
 void DragDrop(const xr_string& Path, int Type)
 {
 	Fvector p, n;
-	if (LUI->PickGround(p, UI->m_ContextRStart, UI->m_ContextRDir, 1, &n))
+	if (!LUI->PickGround(p, UI->m_ContextRStart, UI->m_ContextRDir, 1, &n))
+		// Infernis (it was silent)
+		Msg("! Drop: nothing under the pointer to put '%s' on (ray from %.2f, %.2f, %.2f along %.2f, %.2f, %.2f)", Path.c_str(),
+			UI->m_ContextRStart.x, UI->m_ContextRStart.y, UI->m_ContextRStart.z, UI->m_ContextRDir.x, UI->m_ContextRDir.y,
+			UI->m_ContextRDir.z);
+	else
 	{
 		// before callback
 		SBeforeAppendCallbackParams P;
@@ -196,6 +201,9 @@ void DragDrop(const xr_string& Path, int Type)
 			obj->SetLoadedState();
 			Scene->SelectObjects(false, Type);
 			Scene->AppendObject(obj);
+			// Infernis
+			Msg("Template '%s' placed as group '%s' (%d members) at %.2f, %.2f, %.2f.", NewPath.c_str(), obj->GetName(),
+				obj->ObjectInGroupCount(), p.x, p.y, p.z);
 		}
 		else return;
 

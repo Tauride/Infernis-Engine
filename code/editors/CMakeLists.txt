@@ -191,8 +191,8 @@ set(ECORE_RENDER_SOURCES
     ${ENGINE_DIR}/xrRenderCommon/ResourceManager_Resources.cpp
     ${ENGINE_DIR}/xrRenderCommon/ResourceManager_Scripting.cpp)
 add_library(xrECore SHARED ${ECORE_SOURCES} ${ECORE_RENDER_SOURCES} Public/VIMP_Processor.cpp
-                           Public/object_sliding.cpp)
-# (IX-Ray's xrECore.rc only embeds IX-Ray splash images for its launcher; not used here.)
+                           Public/object_sliding.cpp xrECore/xrECore.rc)
+# (xrECore.rc: the images of the editors' start-up splash screen, Editor/Splash.cpp.)
 # 3rd-party/nlohmann: json.hpp 3.11.2 (MIT), the single header IX-Ray downloads; editor settings use it.
 # Infernis's renderer sources include editor headers by bare name in _EDITOR mode (GSC style: fmesh.h,
 # ParticleEffectActions.h, UI_ToolsCustom.h, ETools.h), hence the extra folders.

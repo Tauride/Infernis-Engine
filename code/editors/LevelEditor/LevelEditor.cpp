@@ -10,9 +10,13 @@
 #include "xrEngine/IGame_Persistent.h"
 #include "xrEngine/XR_IOConsole.h"
 #include "xrEngine/xr_input.h"
+#include "Editor/Splash.h"
+#include "UI/UITemplatesPanel.h"
 
 ECORE_API extern bool bIsLevelEditor;
 void DragDrop(const xr_string&, int);
+void GroupTemplateCheck(); // -template_check (Editor/Tools/Group/GroupTemplateCheck.cpp)
+void CoverPreviews(const char* ListFile); // -cover_previews (Editor/Tools/Group/CoverPreviews.cpp)
 
 // -make_lods (with -level): the LOD textures (textures\lod\lod_*) of the scene's multiple usage objects, made by
 // the object library's Make LOD (high quality); the build's validation needs them.
@@ -83,9 +87,9 @@ static void UndoCheck()
 	Msg("* -undo_check: %s before, %s after the undo: %s", Before.c_str(), After.c_str(), Before == After ? "same" : "DIFFERENT");
 }
 
-// Infernis: written like the other ported editors' entry points. IX-Ray's also shows its launcher's splash screen,
-// loads the game DLL (xrGame) for the game persistent object and play in editor (EDITOR_PLAY_IN_EDITOR), and counts
-// FPS with its own counter; the editor core (xrECore) gives the editors their game persistent object here.
+// Infernis: written like the other ported editors' entry points. IX-Ray's also loads the game DLL (xrGame) for the
+// game persistent object and play in editor (EDITOR_PLAY_IN_EDITOR), and counts FPS with its own counter; the editor
+// core (xrECore) gives the editors their game persistent object here.
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLine, int nCmdShow)
 {
 	bIsLevelEditor = true;
@@ -96,6 +100,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		return 0;
 	}
 
+	splash::Start(splash::EEditor::Level, pCmdLine);
+	splash::SetProgressStatus(5, "Initializing Debugger");
 	Debug._initialize();
 
 	const char* FSName = "fs.ltx";
@@ -104,6 +110,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 	CoInitialize(nullptr);
 
+	splash::SetProgressStatus(10, "Initializing Core System");
 	Core._initialize("Level", ELogCallback, true, fsgame[0] ? fsgame : FSName);
 
 	// Infernis: unattended checks (-frames, -shot, -save; see EditorCommandLine.h), before the tools and the main
@@ -113,40 +120,51 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 	psDeviceFlags.set(rsFullscreen, false);
 
+	splash::SetProgressStatus(20, "Initializing Level Tools");
 	Tools = new CLevelTool();
 	LTools = static_cast<CLevelTool*>(Tools);
 
+	splash::SetProgressStatus(25, "Registering UI Commands");
 	UI = new CLevelMain();
 	UI->RegisterCommands();
 	UI->GeneralTabs.push_back({ "Scene View", nullptr });
 
 	LUI = static_cast<CLevelMain*>(UI);
 
+	splash::SetProgressStatus(30, "Creating Editor Scene");
 	Scene = new EScene();
 
+	splash::SetProgressStatus(35, "Initializing Content View");
 	GContentView = new CContentView;
 
+	splash::SetProgressStatus(40, "Creating Main UI Form");
 	UIMainForm* MainForm = new UIMainForm();
 
 	// The server entity factory, Infernis's built for the editors (xrSE_Factory_Editor)
+	splash::SetProgressStatus(55, "Loading Server Entities");
 	g_SEFactoryManager = new XrSEFactoryManager();
 
+	splash::SetProgressStatus(65, "Loading Game Materials");
 	PGMLib->Load();
 
+	splash::SetProgressStatus(75, "Performing Final UI Setup");
 	::MainForm = MainForm;
 	UI->Push(MainForm, false);
 
 	MainForm->GetRenderForm()->DragFunctor = DragDrop;
 
+	splash::SetProgressStatus(85, "Initializing Content Browser");
 	GContentView->Init();
 	UI->PushBegin(GContentView);
 
 	// A level named on the command line: -level <name>, a scene under $maps$ without the extension (e.g.
 	// "jupiter" or "!FinalSP\jupiter"), or a full path to a .level file. The load command takes a full path.
 	string_path LevelName = "";
+	splash::SetProgressStatus(95, "Loading Level"); // (when one is named)
 	bool PendingThumbnails = HasCommandLineOption(pCmdLine, "-make_thumbnails"); // (with or without -level)
 	bool PendingMakeLods = false, PendingBuild = false, AsyncMakeLods = false, PendingMakeGame = false, PendingInstall = false,
-		PendingUndoCheck = false;
+		PendingUndoCheck = false, PendingTemplateCheck = false;
+	string_path CoverPreviewsList = "";
 	if (ReadCommandLineValue(pCmdLine, "-level ", LevelName))
 	{
 		string_path LevelPath;
@@ -165,11 +183,18 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 			PendingMakeGame = HasCommandLineOption(pCmdLine, "-make_game") && !PendingBuild; // (-build does it too)
 			PendingInstall = HasCommandLineOption(pCmdLine, "-install");
 			PendingUndoCheck = HasCommandLineOption(pCmdLine, "-undo_check");
+			PendingTemplateCheck = HasCommandLineOption(pCmdLine, "-template_check");
+			ReadCommandLineValue(pCmdLine, "-cover_previews ", CoverPreviewsList);
 		}
 	}
 	// -make_lods and -build run after a few frames, as for someone using the editor: objects update their
 	// transforms (and other state) on frames, not when they are loaded
+	if (HasCommandLineOption(pCmdLine, "-templates_panel")) // the Templates window, open from the start (checks)
+		UITemplatesPanel::Show();
 	u32 FramesBeforeActions = 5;
+
+	splash::SetProgressStatus(100, "Finalizing");
+	splash::Close();
 
 	bool NeedExit = false;
 	while (!NeedExit)
@@ -241,13 +266,23 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 		// (on the check run's last frame at the latest: a -frames limit below 5 must not skip them)
 		const bool LastCheckFrame = CheckRun.FrameLimit > 0 && CheckRun.FrameCount + 1 >= CheckRun.FrameLimit;
-		if ((PendingUndoCheck || PendingThumbnails || PendingMakeLods || PendingBuild || PendingMakeGame || PendingInstall) &&
+		if ((PendingUndoCheck || PendingTemplateCheck || CoverPreviewsList[0] || PendingThumbnails || PendingMakeLods || PendingBuild || PendingMakeGame || PendingInstall) &&
 			(FramesBeforeActions == 0 || --FramesBeforeActions == 0 || LastCheckFrame))
 		{
 			if (PendingUndoCheck)
 			{
 				UndoCheck();
 				PendingUndoCheck = false;
+			}
+			if (PendingTemplateCheck)
+			{
+				GroupTemplateCheck();
+				PendingTemplateCheck = false;
+			}
+			if (CoverPreviewsList[0])
+			{
+				CoverPreviews(CoverPreviewsList);
+				CoverPreviewsList[0] = 0;
 			}
 			if (PendingThumbnails) // -make_thumbnails: UIEditLibrary::MakeMissingThumbnails
 			{
@@ -287,6 +322,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	}
 
 	UIEditLibrary::LODJobStop(); // (its worker traces library objects that the shutdown frees)
+	UITemplatesPanel::Destroy(); // (its thumbnails are textures)
 	g_scene_physics.DestroyAll();
 	g_scene_physics.DestroyObjectSpace();
 

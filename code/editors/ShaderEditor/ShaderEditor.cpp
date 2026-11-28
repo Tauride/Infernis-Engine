@@ -1,6 +1,7 @@
 // Shader Editor entry point.
 #include "stdafx.h"
 #include "../../engine/xrEngine/xr_input.h"
+#include "Editor/Splash.h"
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLine, int nCmdShow)
 {
@@ -10,13 +11,15 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		return 0;
 	}
 
-	// Infernis: no splash screen (IX-Ray's comes from its launcher, xrPlay).
+	splash::Start(splash::EEditor::Shader, pCmdLine);
+	splash::SetProgressStatus(5, "Initializing Debugger");
 	Debug._initialize();
 
     const char* FSName = "fs.ltx";
     string_path fsgame = "";
     ReadCommandLineValue(pCmdLine, "-fsltx ", fsgame); // Infernis: bounded, quotes allowed (IX-Ray: sscanf)
 
+	splash::SetProgressStatus(15, "Initializing Core System");
     Core._initialize("Shader", ELogCallback, true, fsgame[0] ? fsgame : FSName);
 
 	// Infernis: unattended checks (-frames, -shot, -save; see EditorCommandLine.h), before the tools and the main
@@ -24,15 +27,21 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	CEditorCheckRun CheckRun;
 	CheckRun.Parse(pCmdLine);
 
+	splash::SetProgressStatus(35, "Initializing Shader Tools");
 	Tools = new CShaderTool();
 	STools = (CShaderTool*)Tools;
 
+	splash::SetProgressStatus(60, "Registering UI Commands");
 	UI = new CShaderMain();
 	UI->RegisterCommands();
 
+	splash::SetProgressStatus(85, "Creating Main UI Form");
 	UIMainForm* MainForm = new UIMainForm();
 	::MainForm = MainForm;
 	UI->Push(MainForm, false);
+
+	splash::SetProgressStatus(100, "Finalizing");
+	splash::Close();
 
 
 	bool NeedExit = false;

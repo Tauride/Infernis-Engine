@@ -1,0 +1,10 @@
+// Resources of the editor core: the images of the start-up splash screen (Editor/Splash.cpp). From IX-Ray, whose PNG
+// files are stored here as 32-bit BMP files with alpha (what SDL reads without an image library).
+#include "Editor/SplashResources.h"
+
+IDB_LE        SPLASH "Resources/ixray_splash_LE.bmp"
+IDB_SE        SPLASH "Resources/ixray_splash_SE.bmp"
+IDB_AE        SPLASH "Resources/ixray_splash_AE.bmp"
+IDB_PE        SPLASH "Resources/ixray_splash_PE.bmp"
+IDB_LOAD_ICON SPLASH "Resources/splash_ld.bmp"
+IDB_FONT      SPLASH "Resources/font.bmp"

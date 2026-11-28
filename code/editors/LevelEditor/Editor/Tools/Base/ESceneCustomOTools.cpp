@@ -158,12 +158,19 @@ void ESceneCustomOTool::SelectObjects(bool flag)
     UI->RedrawScene		();
 }
 
+// Infernis: a detached group's members can be deleted (CGroupObject::m_Detached); the scene tells the group.
+static bool InDetachedGroup(CCustomObject* object)
+{
+    CGroupObject* group = smart_cast<CGroupObject*>(object->GetOwner());
+    return group && group->IsDetached();
+}
+
 void ESceneCustomOTool::RemoveSelection()
 {
     ObjectIt _F = m_Objects.begin();
     while(_F!=m_Objects.end())
     {
-        if((*_F)->Selected() && !(*_F)->Locked() && !(*_F)->m_CO_Flags.test(CCustomObject::flObjectInGroup))
+        if((*_F)->Selected() && !(*_F)->Locked() && (!(*_F)->m_CO_Flags.test(CCustomObject::flObjectInGroup) || InDetachedGroup(*_F)))
         {
             if ((*_F)->OnSelectionRemove())
             {
@@ -179,8 +186,8 @@ void ESceneCustomOTool::RemoveSelection()
                 ELog.Msg(mtError, "Cannot delete locked object '%s'", (*_F)->GetName());
             // Infernis: say why a group's member stays (it was skipped without a word)
             else if ((*_F)->Selected() && (*_F)->m_CO_Flags.test(CCustomObject::flObjectInGroup))
-                ELog.Msg(mtError, "Cannot delete '%s': it is in group '%s'. In the Group tool, delete the group or "
-                                  "ungroup it first.", (*_F)->GetName(),
+                ELog.Msg(mtError, "Cannot delete '%s': it is in group '%s'. In the Group tool, delete the group, "
+                                  "ungroup it or detach it from its template first.", (*_F)->GetName(),
                          (*_F)->GetOwner() ? (*_F)->GetOwner()->GetName() : "?");
 
             _F++;
@@ -468,8 +475,9 @@ ESceneCustomOTool::ETestResult ESceneCustomOTool::TestSelectedObjectsFlag(size_t
 
         SelectedFlagCounter++;
 
+        // Infernis: the object's own flags only (its one caller asks for the lock; IX-Ray tested the run-time set
+        // too, where the same bit means something else)
         bool TestFlag = Object->m_CO_Flags.test((u32)Flag);
-        TestFlag = TestFlag || Object->m_RT_Flags.test((u32)Flag);
 
         if (TestFlag)
         {

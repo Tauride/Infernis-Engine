@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "imgui_editor_items.h"
 #include "ModernUI.h"
 #include <imgui_internal.h>
 #include "IconsFontAwesome7.h"
@@ -350,6 +351,7 @@ XREUI_API bool XRay::ImGui::Button(const char* label, const ImVec2& size, bool* 
     const   ImVec2  TextAlign       = style.ButtonTextAlign;
 
 	bool    Clicked                 = ButtonBackground(label, toggle, ButtonSize, rounding_flags);
+	ImGuiEditorItems_Mark(label); // Infernis: by its label, for scripted input (this button is drawn by hand)
 
 	// --- draw text centered ---
 			ImDrawList* dl			= ::ImGui::GetWindowDrawList();

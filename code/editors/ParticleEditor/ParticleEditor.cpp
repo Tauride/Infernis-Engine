@@ -1,6 +1,7 @@
 // Particle Editor entry point.
 #include "stdafx.h"
 #include "../../engine/xrEngine/xr_input.h"
+#include "Editor/Splash.h"
 
 extern ECORE_API xr_token2* actions_token;
 extern xr_token2 actions_token_impl[];
@@ -13,7 +14,8 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		return 0;
 	}
 
-	// Infernis: no splash screen (IX-Ray's comes from its launcher, xrPlay).
+	splash::Start(splash::EEditor::Particle, pCmdLine);
+	splash::SetProgressStatus(5, "Initializing Debugger");
 	Debug._initialize();
 
 	const char* FSName = "fs.ltx";
@@ -23,6 +25,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 	CoInitialize(nullptr);
 
+	splash::SetProgressStatus(20, "Core Initialization");
     Core._initialize("Particle", ELogCallback, true, fsgame[0] ? fsgame : FSName);
 
 	// Infernis: unattended checks (-frames, -shot, -save; see EditorCommandLine.h), before the tools and the main
@@ -33,15 +36,21 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	psDeviceFlags.set(rsFullscreen, false);
 
 	actions_token = actions_token_impl;
+	splash::SetProgressStatus(35, "Initializing Particle Tools");
 	Tools = new CParticleTool();
 	PTools = (CParticleTool*)Tools;
 
+	splash::SetProgressStatus(55, "Registering UI Commands");
 	UI = new CParticleMain();
 	UI->RegisterCommands();
 	
+	splash::SetProgressStatus(75, "Creating Main UI Form");
 	UIMainForm* MainForm = new UIMainForm();
 	::MainForm = MainForm;
 	UI->Push(MainForm, false);
+
+	splash::SetProgressStatus(100, "Finalizing");
+	splash::Close();
 
 
 	bool NeedExit = false;

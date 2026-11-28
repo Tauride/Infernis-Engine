@@ -46,6 +46,11 @@ public:
 	virtual bool IsPlayInEditor() { return false; }
 	void ApplyShortCutInput(DWORD Key);
 
+	// Infernis: a mouse played by a script (xrECore's EditorInputScript). While it is active, Dear ImGui gets this
+	// position and these buttons every frame and the real mouse is ignored.
+	void SetScriptedMouse(bool Active, float X, float Y, bool Left, bool Right);
+	bool IsScriptedMouse() const { return m_ScriptedMouse; }
+
 	float GetScaleDpi() const { return m_ScaleDpi; }
 	float ScaleByDpi(float value) const { return value * m_ScaleDpi; }
 
@@ -58,6 +63,8 @@ protected:
 
 private:
 	bool m_DefaultLayoutChecked = false;
+	bool m_ScriptedMouse = false, m_ScriptedLeft = false, m_ScriptedRight = false;
+	float m_ScriptedX = 0.f, m_ScriptedY = 0.f;
 	float m_MenuBarHeight;
 	float m_MenuBarButtonHeight;
 	TShiftState m_ShiftState;

@@ -94,7 +94,17 @@ bool CSE_SmartCover::can_switch_offline() const { return (false); }
 
 bool CSE_SmartCover::interactive() const { return (false); }
 
-LPCSTR CSE_SmartCover::description() const { return (m_description.c_str()); }
+LPCSTR CSE_SmartCover::description() const {
+#ifdef XRSE_FACTORY_EXPORTS
+    // Infernis (the editors' entity factory only): a smart cover whose description was not chosen yet has none
+    // (nil for the scripts), as before its first save. Read back from a scene, a template or the undo stack, the
+    // empty string reached se_smart_cover.script as a description, which it looked up and indexed: the Level Editor
+    // died on Undo, or on placing a template, after a new smart cover was added and left without a description.
+    if (!m_description.size())
+        return nullptr;
+#endif // XRSE_FACTORY_EXPORTS
+    return (m_description.c_str());
+}
 
 #ifndef AI_COMPILER
 void CSE_SmartCover::set_available_loopholes(luabind::object table) {

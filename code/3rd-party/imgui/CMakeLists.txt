@@ -53,7 +53,10 @@ add_library(imgui_dx11 STATIC imgui_impl_dx11.h imgui_impl_dx11.cpp)
 target_link_libraries(imgui_dx11 PUBLIC imgui)
 
 if (BUILD_EDITORS)
-    add_library(imgui_editor SHARED ${IMGUI_CORE_SOURCES} imgui_demo.cpp)
+    # imgui_editor_items: where the UI items are, by label, for the editors' scripted mouse input. It implements
+    # the hooks Dear ImGui calls with IMGUI_ENABLE_TEST_ENGINE (the test engine itself is not used); the define
+    # changes no data layout, so the modules that use the DLL are built without it.
+    add_library(imgui_editor SHARED ${IMGUI_CORE_SOURCES} imgui_demo.cpp imgui_editor_items.h imgui_editor_items.cpp)
     target_include_directories(imgui_editor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    target_compile_definitions(imgui_editor PUBLIC IMGUI_DLL PRIVATE IMGUI_EXPORTS)
+    target_compile_definitions(imgui_editor PUBLIC IMGUI_DLL PRIVATE IMGUI_EXPORTS IMGUI_ENABLE_TEST_ENGINE)
 endif()

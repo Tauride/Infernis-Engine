@@ -40,9 +40,24 @@ public:
     void 			 AlignToObject			();
 
     void 			 MakeThumbnail			();
+    bool 			 MakeTemplateThumbnail	(CGroupObject* group); // Infernis: false when nothing was drawn or saved
+    // When set, the next thumbnails are also written there as a picture (.bmp, 512x512): -cover_previews.
+    static xr_string s_ThumbnailPicture;
 
     void 			 SaveSelectedObject		();
     void 			 ReloadRefsSelectedObject();
+    // Infernis: templates (group files) and the link of the groups placed from them (CGroupObject::m_Detached)
+    CGroupObject*	 SingleSelectedGroup	(bool bMsg);
+    void 			 DetachSelected			();
+    void 			 RevertSelected			(bool bConfirm=true);
+    void 			 AddSelectedToGroup		();
+    // The selected group as a template: a new file (bNew, asked for) or its own, then the scene's other linked
+    // groups of that template are reloaded. ref_name skips the file dialog and the question (checks).
+    bool 			 SaveSelectedAsTemplate	(bool bNew, const char* ref_name=nullptr);
+    void 			 ReloadGroups			(ObjectList& groups);
+    // Every linked group of the scene is rebuilt from its template (templates changed on disk, by another scene).
+    int 			 ReloadAllLinked		();
+    int 			 CountLinkedGroups		(const char* ref_name, CGroupObject* except); // of that template, in the scene
     void 			 SetCurrentObject		(const char* nm);
 
     const char*			 GetCurrentObject		(){return m_CurrentObject.c_str();}

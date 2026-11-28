@@ -355,9 +355,14 @@ void CCustomPreferences::Load()
 	GetSafe(*prefs, "sound_flags", psSoundFlags.flags);
 
 	// theme
-	if (int themeID; GetSafe(*prefs, "theme", themeID))
+	// Infernis: a theme saved before Dark Orange became the default (no "theme_defaults") is not taken, so that
+	// existing preferences switch to the new default once; a theme picked after that is kept.
+	int themeDefaults = 0;
+	GetSafe(*prefs, "theme_defaults", themeDefaults);
+	if (themeDefaults >= 1)
 	{
-		CUIThemeManager::Get().ThemeID = themeID;
+		// (GetSafe returns the value, so theme 0, Dark Blue, must not be tested as a condition)
+		GetSafe(*prefs, "theme", CUIThemeManager::Get().ThemeID);
 	}
 
 	// sound
@@ -480,6 +485,7 @@ void CCustomPreferences::Save()
 	CUIThemeManager& ThemeInstance = CUIThemeManager::Get();
 
 	JSONData["editor_prefs"]["theme"] = ThemeInstance.ThemeID;
+	JSONData["editor_prefs"]["theme_defaults"] = 1; // (see the loading of "theme")
 	JSONData["editor_prefs"]["device_flags"] = psDeviceFlags.flags;
 	JSONData["editor_prefs"]["sound_flags"] = psSoundFlags.flags;
 	JSONData["editor_prefs"]["sound_volume"] = sound_volume;

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "UITemplatesPanel.h"
 #include "xrEUI/imgui_IconMenuItem.h"
 
 #include "../Nodes/UIMacroView.h"
@@ -160,6 +161,17 @@ void UIMainMenuForm::Draw()
 						MainForm->GetWorldPropertiesFrom()->Open();
 					else
 						MainForm->GetWorldPropertiesFrom()->Close();
+				}
+
+				{
+					bool templates = UITemplatesPanel::IsOpen(); // Infernis: the Templates window
+					if (ImGui::MenuItemI("Templates", ICON_FA_OBJECT_GROUP, "", &templates))
+					{
+						if (templates)
+							UITemplatesPanel::Show();
+						else
+							UITemplatesPanel::Close();
+					}
 				}
 
 				if (ImGui::MenuItemI("Export as archive", ICON_FA_FILE_ZIPPER))

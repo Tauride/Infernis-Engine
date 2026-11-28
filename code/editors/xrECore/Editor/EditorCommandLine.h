@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorInputScript.h"
 // Reads the value after a command-line option ("-shot <file>", "-ogf <model>", "-fsltx <file>"): up to the next
 // space, or between double quotes for values with spaces. Truncated to fit Out. Returns false when the option is not
 // there.
@@ -53,7 +54,10 @@ inline bool HasCommandLineOption(const char* CmdLine, const char* Option)
 //   -save        run the Save command on the last frame, without edits (open/save round trips);
 //   -camera <x,y,z,h,p>  put the camera there before the first frame (heading and pitch in radians);
 //   -camera_spin turn the camera 3 degrees a frame (what changes the view's cached data as a person moving does);
-//   -camera_fly <m>  move the camera that many metres a frame along its heading (level, at its height).
+//   -camera_fly <m>  move the camera that many metres a frame along its heading (level, at its height);
+//   -input <file>  play a script of mouse input (clicks and drags aimed at UI items by label: see
+//                EditorInputScript.h). Starts after -input_after <n> frames (10). Without -frames the run closes a
+//                few frames after the script's end; with it, at the frame limit as usual.
 // A timed run shows no dialogs: they are logged and answered OK, or Cancel/No for questions (CLog::Unattended).
 // Parse before the editor creates its tools and main form, so that dialogs during start-up are covered too.
 struct CEditorCheckRun
@@ -65,6 +69,10 @@ struct CEditorCheckRun
     bool CameraSet = false, CameraSpin = false;
     float CameraFly = 0.f;
     Fvector CameraPos = {}, CameraHPB = {};
+    CEditorInputScript InputScript;
+    string_path InputPath = "";
+    int InputAfter = 10;
+    bool InputOpenEnded = false; // no -frames: the script's end sets the limit
 
     void Parse(const char* CmdLine)
     {
@@ -81,6 +89,17 @@ struct CEditorCheckRun
         string32 Fly = "";
         if (ReadCommandLineValue(CmdLine, "-camera_fly ", Fly))
             CameraFly = float(atof(Fly));
+        if (ReadCommandLineValue(CmdLine, "-input ", InputPath))
+        {
+            string32 After = "";
+            if (ReadCommandLineValue(CmdLine, "-input_after ", After))
+                InputAfter = atoi(After);
+            if (FrameLimit <= 0) // (the script is loaded on the first frame: the log and the file system are up then)
+            {
+                InputOpenEnded = true;
+                FrameLimit = 1000000;
+            }
+        }
         ELog.Unattended = FrameLimit > 0; // dialogs are logged and answered OK/Cancel (ELog.h)
     }
 
@@ -106,6 +125,15 @@ struct CEditorCheckRun
             Dir.setHP(HPB.x, 0.f);
             Pos.mad(Dir, CameraFly);
             UI->CurrentView().m_Camera.Set(HPB, Pos);
+        }
+        if (InputPath[0])
+        {
+            if (FrameCount == 0 && !InputScript.Load(InputPath))
+                InputPath[0] = 0;
+            else if (FrameCount >= InputAfter && !InputScript.Update())
+                InputPath[0] = 0; // over
+            if (!InputPath[0] && InputOpenEnded)
+                FrameLimit = FrameCount + 4;
         }
         if (ShotPath[0] && FrameCount == FrameLimit - 1)
             EDevice->RequestScreenshot(ShotPath);

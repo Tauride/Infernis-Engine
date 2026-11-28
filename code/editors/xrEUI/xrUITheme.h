@@ -20,7 +20,7 @@ public:
 	float TransparentDefault = 1.f;
 	float TransparentUnfocused = 0.33f;
 
-	int ThemeID = 0;
+	int ThemeID = 2; // Infernis: Dark Orange by default (IX-Ray: 0, Dark Blue); see SetupColorsList
 
 	// St4lker0k765: customizable log message colors
 	ImVec4 log_color_default;

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "UITemplatesPanel.h"
 
 #include "xrECore/Editor/EditorChooseEvents.h"
 #include "xrECore/Editor/UIEditLightAnim.h"
@@ -267,6 +268,7 @@ void UIMainForm::Draw()
 	m_LeftBar->Draw();
 	m_Properties->Draw();
 	m_WorldProperties->Draw();
+	UITemplatesPanel::Draw(); // Infernis
 
 	m_Render->Draw();
 }
@@ -304,7 +306,7 @@ void UIMainForm::DrawContextMenu()
 	if (ImGui::BeginMenuI("Locking", ICON_FA_LOCK))
 	{
 		ESceneToolBase* SceneTool = Scene->GetTool(LTools->CurrentClassID());
-		ESceneToolBase::ETestResult TestOut = SceneTool->TestSelectedObjectsFlag(CCustomObject::flRT_Locked);
+		ESceneToolBase::ETestResult TestOut = SceneTool->TestSelectedObjectsFlag(CCustomObject::flLocked);
 		bool CanLock = TestOut != ESceneToolBase::ETestResult::All;
 		bool CanUnlock = TestOut != ESceneToolBase::ETestResult::None;
 

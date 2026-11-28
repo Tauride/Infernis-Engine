@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "xrServerEntities/xrServer_Object_Base.h" // the spawn entity (its section)
 
 // -template_check (with -level, and -frames for an unattended run): the template link of groups, step by step on
 // the loaded scene, each step logged as ok or FAILED. Uses three scene objects that are in no group; the scene is
@@ -6,6 +7,8 @@
 // -template_check_keep leaves a copy of the first (template_check_kept) to look at.
 //   save as template, detach, edit, undo round trip, revert, delete a member, add a member, save as new template,
 //   update template (a second linked group takes the new contents, a detached one does not).
+int CheckSmartCoverNodes(bool bSelect); // SmartCoverCheck.cpp
+
 namespace
 {
 int Failed = 0;
@@ -87,6 +90,7 @@ void GroupTemplateCheck()
 		return;
 	}
 	const xr_string ThirdName = Free[2]->GetName();
+	Msg("* -template_check: objects '%s', '%s', '%s'", Free[0]->GetName(), Free[1]->GetName(), Free[2]->GetName());
 
 	// A group of two
 	xr_set<CCustomObject*> Before;
@@ -171,8 +175,30 @@ void GroupTemplateCheck()
 	Scene->GetOTool(OBJCLASS_SCENEOBJECT)->RemoveSelection();
 	Step("delete a member of the detached group", MemberCount(Group) == 1);
 
-	// Add a member
-	CCustomObject* Third = Scene->FindObjectByName(ThirdName.c_str(), OBJCLASS_SCENEOBJECT);
+	// Add a member: a smart cover when the game data has them (what templates are for: a static object with its
+	// smart cover), or the third scene object
+	CCustomObject* Third = nullptr;
+	bool WithCover = false;
+	if (pSettings->section_exist("smart_cover"))
+	{
+		string256 CoverName;
+		Scene->GenObjectName(OBJCLASS_SPAWNPOINT, CoverName, "template_check_cover");
+		CCustomObject* Cover = Scene->GetOTool(OBJCLASS_SPAWNPOINT)->CreateObject((void*)"smart_cover", CoverName);
+		if (Cover && Cover->Valid())
+		{
+			Cover->SetPosition(FirstMember(Group)->GetPosition());
+			Cover->OnFrame(); // (the cover's shape takes its place on a frame, and none passes here)
+			Cover->SetLoadedState();
+			Scene->AppendObject(Cover, false);
+			Third = Cover;
+			WithCover = true;
+		}
+		else
+			xr_delete(Cover);
+		Step("make a smart cover", WithCover);
+	}
+	if (!Third)
+		Third = Scene->FindObjectByName(ThirdName.c_str(), OBJCLASS_SCENEOBJECT);
 	SelectOnly(Group, Third);
 	if (Third)
 		GroupTool()->AddSelectedToGroup();
@@ -199,6 +225,34 @@ void GroupTemplateCheck()
 	CGroupObject* Linked = PlaceB();
 	CGroupObject* Detached = PlaceB();
 	Step("place two more groups of the template", Linked && Detached && MemberCount(Linked) == 2 && MemberCount(Detached) == 2);
+	if (Linked && Detached && WithCover)
+	{
+		// Each placed group has a smart cover of its own, under its own name (the spawn's name in the game)
+		auto CoverOf = [](CGroupObject* Of) -> CCustomObject*
+		{
+			ObjectList Members;
+			Of->GetObjects(Members);
+			for (CCustomObject* Member : Members)
+				if (Member->FClassID == OBJCLASS_SPAWNPOINT)
+					return Member;
+			return nullptr;
+		};
+		CCustomObject *A = CoverOf(Group), *B = CoverOf(Linked), *C = CoverOf(Detached);
+		Step("placed groups have their own smart covers", A && B && C && xr_strcmp(A->GetName(), B->GetName()) &&
+													  xr_strcmp(A->GetName(), C->GetName()) && xr_strcmp(B->GetName(), C->GetName()));
+		const int Missing = CheckSmartCoverNodes(false);
+		Msg("* -template_check: smart cover check: %d (-1: no AI map)", Missing);
+		if (strstr(Core.Params, "-template_check_keep"))
+		{
+			string_path From, To;
+			for (const char* Ext : { ".group", ".thm" })
+			{
+				FS.update_path(From, _groups_, EFS.ChangeFileExt(RefB, Ext).c_str());
+				FS.update_path(To, _groups_, EFS.ChangeFileExt("_check\\template_check_kept_cover", Ext).c_str());
+				FS.file_copy(From, To);
+			}
+		}
+	}
 	if (Linked && Detached)
 	{
 		Detached->Detach();
@@ -213,6 +267,69 @@ void GroupTemplateCheck()
 		Step("update template", Saved && !Group->IsDetached() && MemberCount(Group) == 1);
 		Step("the linked group takes the new contents", MemberCount(Linked) == 1 && !Linked->IsDetached());
 		Step("the detached group keeps its own", MemberCount(Detached) == 2 && Detached->IsDetached());
+
+		// Reload All Linked: the two linked groups of template B, not the detached one
+		const int Reloaded = GroupTool()->ReloadAllLinked();
+		Step("reload all linked", Reloaded >= 2 && FindGroup(GroupName) && MemberCount(FindGroup(GroupName)) == 1 &&
+								  MemberCount(Detached) == 2 && Detached->IsDetached());
+	}
+
+	// A smart cover of the scene that has preview models (a description with loopholes), with the scene object
+	// next to it: the thumbnail shows the models in place of the cover's shape. Kept with -template_check_keep.
+	{
+		CCustomObject* Described = nullptr;
+		for (CCustomObject* Object : Scene->ListObj(OBJCLASS_SPAWNPOINT))
+		{
+			// (the first smart cover: one that was never drawn has not made its preview models yet, so they cannot be
+			// asked for here; the thumbnail's own first shot makes them)
+			CSpawnPoint* Spawn = smart_cast<CSpawnPoint*>(Object);
+			LPCSTR Section = Spawn && Spawn->m_SpawnData.Valid() ? Spawn->m_SpawnData.GetEntity()->name() : nullptr;
+			if (Section && !Spawn->GetOwner() && pSettings->section_exist(Section) && pSettings->line_exist(Section, "class") &&
+				0 == xr_strcmp(pSettings->r_string(Section, "class"), "SMRT_C_S"))
+			{
+				Described = Spawn;
+				break;
+			}
+		}
+		CCustomObject* Near = nullptr;
+		if (Described)
+			for (CCustomObject* Object : Scene->ListObj(OBJCLASS_SCENEOBJECT))
+				if (!Object->GetOwner() && !Object->Locked() && Object->Visible() &&
+					(!Near || Object->GetPosition().distance_to_sqr(Described->GetPosition()) <
+								 Near->GetPosition().distance_to_sqr(Described->GetPosition())))
+					Near = Object;
+		if (Described && Near)
+		{
+			const char* RefC = "_check\\template_check_c";
+			xr_set<CCustomObject*> Had;
+			for (CCustomObject* Object : Scene->ListObj(OBJCLASS_GROUP))
+				Had.insert(Object);
+			SelectOnly(Described, Near);
+			GroupTool()->GroupObjects(false);
+			CGroupObject* Preview = nullptr;
+			for (CCustomObject* Object : Scene->ListObj(OBJCLASS_GROUP))
+				if (!Had.contains(Object))
+					Preview = smart_cast<CGroupObject*>(Object);
+			SelectOnly(Preview);
+			Step("a template with a smart cover of the scene", Preview && GroupTool()->SaveSelectedAsTemplate(true, RefC));
+			Step("its thumbnail has the cover's preview models", !smart_cast<CSpawnPoint*>(Described)->m_SpawnData.m_VisualHelpers.empty());
+			Msg("* -template_check: smart cover '%s' (%u preview models) with '%s', %.1f m away", Described->GetName(),
+				u32(smart_cast<CSpawnPoint*>(Described)->m_SpawnData.m_VisualHelpers.size()), Near->GetName(),
+				Near->GetPosition().distance_to(Described->GetPosition()));
+			for (const char* Ext : { ".group", ".thm" })
+			{
+				string_path From, To;
+				FS.update_path(From, _groups_, EFS.ChangeFileExt(RefC, Ext).c_str());
+				if (strstr(Core.Params, "-template_check_keep"))
+				{
+					FS.update_path(To, _groups_, EFS.ChangeFileExt("_check\\template_check_kept_preview", Ext).c_str());
+					FS.file_copy(From, To);
+				}
+				FS.file_delete(From);
+			}
+		}
+		else
+			Msg("* -template_check: the scene has no smart cover of its own; that step is left out");
 	}
 
 	for (const char* Ref : { RefA, RefB })

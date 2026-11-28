@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "Editor/Utils/ContentView.h" // ContentPathUnderAlias
 #include "UI/UITemplatesPanel.h"
+#include "xrServerEntities/xrServer_Objects_Abstract.h" // visual_data (a spawn's preview models)
+#include "xrServerEntities/xrServer_Object_Base.h"
 
 void ESceneGroupTool::CreateControls()
 {
@@ -206,6 +208,26 @@ void ESceneGroupTool::ReloadRefsSelectedObject()
         ELog.Msg(mtInformation, "Reload Refs: %d detached group(s) skipped (Revert rebuilds them from their template).", detached_cnt);
     if (0==sel_cnt)
     	ELog.Msg	(mtError,"Nothing selected.");
+}
+
+int ESceneGroupTool::ReloadAllLinked()
+{
+    ObjectList lst;
+    int detached_cnt = 0;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
+    {
+        CGroupObject* group = smart_cast<CGroupObject*>(*it);
+        if (!group->HasReference())
+            continue;
+        if (group->IsDetached())
+            detached_cnt++;
+        else
+            lst.push_back(group);
+    }
+    ReloadGroups(lst);
+    ELog.Msg(mtInformation, "Reload All Linked: %d group(s) rebuilt from their templates, %d detached left as they are.",
+             int(lst.size()), detached_cnt);
+    return int(lst.size());
 }
 
 CGroupObject* ESceneGroupTool::SingleSelectedGroup(bool bMsg)
@@ -429,6 +451,17 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
     Fbox Box;
     if (members.empty() || !group->GetBox(Box))
         return false;
+    // Framed by the static objects when the group has any: a spawn's shape (a smart cover's sphere of two metres) is
+    // far larger than the bench it belongs to, and left the bench a speck in the middle.
+    {
+        Fbox Statics, One;
+        Statics.invalidate();
+        for (CCustomObject* Member : members)
+            if (Member->FClassID==OBJCLASS_SCENEOBJECT && Member->GetBox(One))
+                Statics.merge(One);
+        if (Statics.is_valid())
+            Box = Statics;
+    }
 
     // Only the group and its members are drawn
     xr_set<CCustomObject*> Keep(members.begin(), members.end());
@@ -467,16 +500,21 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
 
     // A camera in front, to the right and above, framing the box's bounding sphere (60 degrees)
     Fvector Center, Dir, Up, Pos;
-    Box.getcenter(Center);
-    const float Radius = std::max(Box.getradius(), 0.05f);
-    const float Fov = deg2rad(60.f);
-    const float Distance = Radius / std::sin(Fov * 0.5f) * 1.05f;
-    Dir.setHP(deg2rad(-135.f), deg2rad(-25.f));
-    Up.set(0.f, 1.f, 0.f);
-    Pos.mad(Center, Dir, -Distance);
+    float Radius = 0.f;
     Fmatrix View, Project;
-    View.build_camera_dir(Pos, Dir, Up);
-    Project.build_projection(Fov, 1.f, std::max(Distance - Radius * 1.5f, 0.02f), Distance + Radius * 1.5f);
+    const float Fov = deg2rad(60.f);
+    auto FrameBox = [&]()
+    {
+        Box.getcenter(Center);
+        Radius = std::max(Box.getradius(), 0.05f);
+        const float Distance = Radius / std::sin(Fov * 0.5f) * 1.05f;
+        Dir.setHP(deg2rad(-135.f), deg2rad(-25.f));
+        Up.set(0.f, 1.f, 0.f);
+        Pos.mad(Center, Dir, -Distance);
+        View.build_camera_dir(Pos, Dir, Up);
+        Project.build_projection(Fov, 1.f, std::max(Distance - Radius * 1.5f, 0.02f), Distance + Radius * 1.5f);
+    };
+    FrameBox();
 
     Fmatrix SaveProject = EDevice->mProject, SaveView = EDevice->mView, SaveFull = EDevice->mFullTransform;
     const Flags32 SaveFlags = psDeviceFlags;
@@ -486,18 +524,68 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
     EDevice->dwFillMode = D3DFILL_SOLID;
     EDevice->dwShadeMode = D3DSHADE_GOURAUD;
     EPrefs->scene_clear_color = 0x00505050;
+    // The scene's objects are drawn within the render radius of the device's camera position (CCustomObject::
+    // IsRender), which is the editor camera's: a group far from where the editor looks was left out of its own
+    // thumbnail.
+    const Fvector SaveCameraPosition = EDevice->vCameraPosition;
+    EDevice->vCameraPosition = Pos;
     RCache.set_xform_project(Project);
     RCache.set_xform_view(View);
     EDevice->mFullTransform.mul(Project, View);
 
     U32Vec pixels;
     const u32 Size = 512;
+    CSpawnPoint::s_ThumbnailRender = true; // preview models instead of shapes (SpawnPoint.h)
+    // A spawn member makes its preview models when it is first drawn (a smart cover reads its loopholes then) and
+    // loads them on the frame after: a member that was never on screen gets a shot and a frame of its own first.
+    bool HasSpawn = false;
+    for (CCustomObject* Member : members)
+        HasSpawn |= Member->FClassID==OBJCLASS_SPAWNPOINT;
+    if (HasSpawn && EDevice->MakeScreenshot(pixels, Size, Size))
+    {
+        // (the spawn data's own frame: the spawn point's is skipped when it already ran in this frame)
+        for (CCustomObject* Member : members)
+            if (CSpawnPoint* Spawn = smart_cast<CSpawnPoint*>(Member); Spawn && Spawn->m_SpawnData.Valid())
+                Spawn->m_SpawnData.OnFrame();
+        // The preview models are part of the picture: room for a person at each (a metre wide, 1.8 m tall)
+        bool Reframe = false;
+        for (CCustomObject* Member : members)
+        {
+            CSpawnPoint* Spawn = smart_cast<CSpawnPoint*>(Member);
+            if (!Spawn || !Spawn->m_SpawnData.Valid())
+                continue;
+            const u32 Count = std::min(u32(Spawn->m_SpawnData.m_VisualHelpers.size()), Spawn->m_SpawnData.GetEntity()->visual_collection_size());
+            visual_data* Visuals = Spawn->m_SpawnData.GetEntity()->visual_collection();
+            for (u32 i = 0; i < Count; ++i)
+            {
+                Fmatrix M;
+                M.mul(Spawn->FTransformRP, Visuals[i].matrix);
+                Fbox Person;
+                Person.set(M.c, M.c);
+                Person.min.x -= 0.5f; Person.min.z -= 0.5f;
+                Person.max.x += 0.5f; Person.max.z += 0.5f; Person.max.y += 1.8f;
+                Box.merge(Person);
+                Reframe = true;
+            }
+        }
+        if (Reframe)
+        {
+            FrameBox();
+            EDevice->vCameraPosition = Pos;
+        }
+        // (the first shot leaves the device's matrices as they were before it)
+        RCache.set_xform_project(Project);
+        RCache.set_xform_view(View);
+        EDevice->mFullTransform.mul(Project, View);
+    }
     const bool Made = EDevice->MakeScreenshot(pixels, Size, Size);
+    CSpawnPoint::s_ThumbnailRender = false;
 
     psDeviceFlags = SaveFlags;
     EDevice->dwFillMode = SaveFill;
     EDevice->dwShadeMode = SaveShade;
     EPrefs->scene_clear_color = SaveClear;
+    EDevice->vCameraPosition = SaveCameraPosition;
     RCache.set_xform_view(SaveView);
     RCache.set_xform_project(SaveProject);
     EDevice->mFullTransform = SaveFull;
@@ -525,7 +613,8 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
         Pixel |= 0xff000000;
     }
     if (!Drawn)
-        ELog.Msg(mtError, "Template '%s': its thumbnail is the background alone (nothing was drawn).", group->RefName());
+        ELog.Msg(mtError, "Template '%s': its thumbnail is the background alone (nothing was drawn; %d members, framed at %.2f, %.2f, %.2f, radius %.2f).",
+                 group->RefName(), int(members.size()), Center.x, Center.y, Center.z, Radius);
 
     SStringVec lst;
     for (CCustomObject* Member : members)

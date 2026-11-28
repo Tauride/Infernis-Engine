@@ -625,7 +625,7 @@ void CSpawnPoint::SSpawnData::Render(bool bSelected, const Fmatrix& parent,int p
 		}
 	}
 
-	if(bSelected)
+	if(bSelected || CSpawnPoint::s_ThumbnailRender) // Infernis: also in a template's thumbnail (SpawnPoint.h)
 	{
 		xr_vector<CLE_Visual*>::iterator it 	= m_VisualHelpers.begin();
 		xr_vector<CLE_Visual*>::iterator it_e 	= m_VisualHelpers.end();
@@ -1039,6 +1039,8 @@ void CSpawnPoint::RenderSimBox()
 	DU_impl.DrawIdentBox(true,false,clr,clr);
 }
 
+bool CSpawnPoint::s_ThumbnailRender = false;
+
 void CSpawnPoint::Render( int priority, bool strictB2F )
 {
 	if (!IsLoaded)
@@ -1064,7 +1066,8 @@ void CSpawnPoint::Render( int priority, bool strictB2F )
 	Scene->SelectLightsForObject(this);
 	
 	// render attached object
-	if (m_AttachedObject)
+	const bool ThumbnailPreview = s_ThumbnailRender && m_SpawnData.Valid() && !m_SpawnData.m_VisualHelpers.empty(); // Infernis
+	if (m_AttachedObject && !ThumbnailPreview)
 			m_AttachedObject->Render(priority, strictB2F);
 	if (m_SpawnData.Valid())
 			m_SpawnData.Render(Selected(),FTransformRP,priority, strictB2F);

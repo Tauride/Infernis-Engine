@@ -59,7 +59,7 @@ try {
 finally {
     $Kept = Join-Path $Workspace 'rawdata\groups\_check'
     if (Test-Path $Kept) {
-        Remove-Item (Join-Path $Kept 'template_check_kept.*') -ErrorAction SilentlyContinue
+        Remove-Item (Join-Path $Kept 'template_check_kept*') -ErrorAction SilentlyContinue
         if (-not (Get-ChildItem $Kept)) { Remove-Item $Kept }
     }
 }

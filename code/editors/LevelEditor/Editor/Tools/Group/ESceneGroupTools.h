@@ -53,6 +53,8 @@ public:
     // groups of that template are reloaded. ref_name skips the file dialog and the question (checks).
     bool 			 SaveSelectedAsTemplate	(bool bNew, const char* ref_name=nullptr);
     void 			 ReloadGroups			(ObjectList& groups);
+    // Every linked group of the scene is rebuilt from its template (templates changed on disk, by another scene).
+    int 			 ReloadAllLinked		();
     void 			 SetCurrentObject		(const char* nm);
 
     const char*			 GetCurrentObject		(){return m_CurrentObject.c_str();}

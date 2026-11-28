@@ -33,8 +33,13 @@ class CSpawnPoint : public CCustomObject,
 	typedef CCustomObject inherited;
 
     friend class    SceneBuilder;
-public:                           
-   
+public:
+    // Infernis: set while a template's thumbnail is rendered (ESceneGroupTool::MakeTemplateThumbnail). A spawn point
+    // then draws its preview models (a smart cover's stalkers at its loopholes), which are otherwise drawn only
+    // when it is selected, and leaves its shape out when it has such models: the shape (a smart cover's sphere)
+    // would cover them. A spawn point without preview models keeps its shape, as the sign that it is there.
+    static bool     s_ThumbnailRender;
+
     class CLE_Motion
     {
     public:

@@ -138,6 +138,7 @@ public:
 	void 			SaveLTX(const char* map_name, bool bUndo, bool bForceSaveAll);
 
 	bool 			LoadSelection(const char* fname);
+	void			ResolveOpenGroups(); // Infernis: attaches SoC open groups' members (Load, LoadSelection)
 	void 			SaveSelection(ObjClassID classfilter, const char* fname);
 
 	void			SaveToolLTX(ObjClassID clsid, const char* fn);

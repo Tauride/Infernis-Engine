@@ -469,6 +469,9 @@ bool CSector::AddItemMeshes(CSectorItem& sitem, const char* o_name, const char* 
 		bool known = false;
 		for (const CSectorItem& item : sector_items)
 			known |= item.object == sitem.object && item.mesh == mesh;
+		// (nor a mesh another sector holds: an object split across sectors would put its meshes into each of them)
+		CSector* other = PortalUtils.FindSector(sitem.object, mesh);
+		known |= other && other != this;
 		if (!known)
 			sector_items.push_back(CSectorItem(sitem.object, mesh, mesh->Name()));
 	}

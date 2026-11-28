@@ -70,8 +70,16 @@ namespace
 
 	bool IsInside(const fs::path& Path, const fs::path& Folder)
 	{
-		const xr_string P = xr_string(Path.lexically_normal().string().c_str()) + "\\";
-		const xr_string F = xr_string(Folder.lexically_normal().string().c_str()) + "\\";
+		// (with one separator at the end: the FS aliases' paths end with one already)
+		auto WithSeparator = [](const fs::path& Value)
+		{
+			xr_string S = Value.lexically_normal().string().c_str();
+			while (!S.empty() && (S.back() == '\\' || S.back() == '/'))
+				S.pop_back();
+			return S + "\\";
+		};
+		const xr_string P = WithSeparator(Path);
+		const xr_string F = WithSeparator(Folder);
 		return P.size() >= F.size() && 0 == _strnicmp(P.c_str(), F.c_str(), F.size());
 	}
 

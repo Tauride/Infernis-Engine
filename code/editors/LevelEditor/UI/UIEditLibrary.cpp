@@ -577,6 +577,12 @@ void UIEditLibrary::MakeMissingThumbnails()
 		return;
 	}
 
+	// (the library as it was: started from its own button, it stays open with the objects it previewed)
+	const bool WasOpen = Form && Form->bOpen;
+	SharedStrVec Previewed;
+	if (WasOpen)
+		for (CSceneObject* Object : Form->m_pEditObjects)
+			Previewed.push_back(Object->RefName());
 	Show();
 	const bool Preview = Form->m_Preview;
 	Form->m_Preview = true; // rendered from the library's preview of the object
@@ -590,9 +596,12 @@ void UIEditLibrary::MakeMissingThumbnails()
 			break;
 	}
 	UI->ProgressEnd(Progress);
-	Form->ChangeReference({});
+	Form->ChangeReference(Previewed);
 	Form->m_Preview = Preview;
-	Close();
+	if (WasOpen)
+		UI->EndEState(esEditLibrary); // (Show's state only: the window stays)
+	else
+		Close();
 	ELog.DlgMsg(Made == Missing.size() ? mtInformation : mtError, "Thumbnails made: %u of %u objects without one%s",
 		Made, u32(Missing.size()), Made == Missing.size() ? "." : " (see the log).");
 }

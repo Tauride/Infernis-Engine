@@ -136,11 +136,11 @@ void XrUIManager::SetScriptedMouse(bool Active, float X, float Y, bool Left, boo
 
 bool XrUIManager::ProcessEvent(void* Event)
 {
-	if (m_ScriptedMouse) // Infernis: the real mouse stays out of a scripted run
+	if (m_ScriptedMouse) // Infernis: the real mouse and keyboard stay out of a scripted run
 	{
 		const Uint32 Type = ((SDL_Event*)Event)->type;
 		if (Type == SDL_EVENT_MOUSE_MOTION || Type == SDL_EVENT_MOUSE_BUTTON_DOWN || Type == SDL_EVENT_MOUSE_BUTTON_UP ||
-			Type == SDL_EVENT_MOUSE_WHEEL)
+			Type == SDL_EVENT_MOUSE_WHEEL || Type == SDL_EVENT_KEY_DOWN || Type == SDL_EVENT_KEY_UP || Type == SDL_EVENT_TEXT_INPUT)
 			return true;
 	}
 

@@ -47,7 +47,7 @@ void UIGroupTool::Draw()
 			if (XRay::ImGui::Button("Detach", { SizeX, 0 })) { ParentTools->DetachSelected(); Tools->UpdateProperties(true); }
 			ImGui::SameLine(0, ItemSpacingX);
 			if (XRay::ImGui::Button("Revert", { SizeX, 0 })) { ParentTools->RevertSelected(); Tools->UpdateProperties(true); }
-			if (XRay::ImGui::Button("Save As New ...", { SizeX, 0 })) { ParentTools->SaveSelectedAsTemplate(true); Tools->UpdateProperties(true); }
+			if (XRay::ImGui::Button("Save As New ...", { SizeX, 0 })) m_OpenSaveTemplate = true; // (DrawSaveTemplateDialog)
 			ImGui::SameLine(0, ItemSpacingX);
 			if (XRay::ImGui::Button("Update Template", { SizeX, 0 })) { ParentTools->SaveSelectedAsTemplate(false); Tools->UpdateProperties(true); }
 			if (XRay::ImGui::Button("Browse Templates ...", { SizeX, 0 })) UITemplatesPanel::Show();
@@ -120,6 +120,105 @@ void UIGroupTool::Draw()
 
 		XRay::ImGui::EndDarkChild();
 	}
+	DrawSaveTemplateDialog();
+}
+
+// Infernis: Save As New. A template is a group file under the groups folder; its folder there is its category in the
+// Templates window. The dialog asks for both, shows the file it makes, and says what saving replaces: an existing
+// template, and the scene's other linked groups of it, which are rebuilt. (IX-Ray: the system's file dialog.)
+void UIGroupTool::DrawSaveTemplateDialog()
+{
+	if (m_OpenSaveTemplate)
+	{
+		m_OpenSaveTemplate = false;
+		CGroupObject* Group = ParentTools->SingleSelectedGroup(true);
+		if (!Group)
+			return;
+		// the group's own template as the start, or its name for a group that has none
+		xr_string Ref = Group->HasReference() ? Group->RefName() : Group->GetName();
+		const size_t Slash = Ref.find_last_of("\\/");
+		xr_strcpy(m_TemplateCategory, Slash == xr_string::npos ? "" : Ref.substr(0, Slash).c_str());
+		xr_strcpy(m_TemplateName, Slash == xr_string::npos ? Ref.c_str() : Ref.substr(Slash + 1).c_str());
+		ImGui::OpenPopup("Save As Template");
+	}
+
+	ImGui::SetNextWindowSize({ GUIManager->ScaleByDpi(420.f), 0.f }, ImGuiCond_Appearing);
+	if (!ImGui::BeginPopupModal("Save As Template", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+		return;
+
+	const float ComboWidth = ImGui::GetFrameHeight();
+	ImGui::TextUnformatted("Category (a folder; nested with \\, as covers\\sit_low)");
+	ImGui::SetNextItemWidth(GUIManager->ScaleByDpi(400.f) - ComboWidth - ImGui::GetStyle().ItemSpacing.x);
+	ImGui::InputText("##template_category", m_TemplateCategory, sizeof(m_TemplateCategory));
+	ImGui::SameLine();
+	if (ImGui::BeginCombo("##template_categories", "", ImGuiComboFlags_NoPreview | ImGuiComboFlags_PopupAlignLeft))
+	{
+		for (const xr_string& Category : UITemplatesPanel::Categories())
+			if (!Category.empty() && ImGui::Selectable(Category.c_str()))
+				xr_strcpy(m_TemplateCategory, Category.c_str());
+		ImGui::EndCombo();
+	}
+	ImGui::TextUnformatted("Name");
+	ImGui::SetNextItemWidth(GUIManager->ScaleByDpi(400.f));
+	ImGui::InputText("##template_name", m_TemplateName, sizeof(m_TemplateName));
+
+	// The reference: category\name, lower case, as the file system keeps names
+	auto Clean = [](const char* Text, bool Folders)
+	{
+		xr_string Out;
+		for (const char* c = Text; *c; ++c)
+		{
+			if (*c == '/' || *c == '\\')
+			{
+				if (Folders && !Out.empty() && Out.back() != '\\')
+					Out += '\\';
+			}
+			else if (!strchr(":*?\"<>|", *c))
+				Out += char(tolower((unsigned char)*c));
+		}
+		while (!Out.empty() && (Out.back() == ' ' || Out.back() == '\\' || Out.back() == '.'))
+			Out.pop_back();
+		while (!Out.empty() && Out.front() == ' ')
+			Out.erase(Out.begin());
+		return Out;
+	};
+	const xr_string Category = Clean(m_TemplateCategory, true), Name = Clean(m_TemplateName, false);
+	const bool Valid = !Name.empty() && Category.find("..") == xr_string::npos;
+	const xr_string Ref = Category.empty() ? Name : Category + "\\" + Name;
+
+	CGroupObject* Group = ParentTools->SingleSelectedGroup(false);
+	bool Exists = false;
+	int Others = 0;
+	if (Valid)
+	{
+		string_path File;
+		FS.update_path(File, _groups_, (Ref + ".group").c_str());
+		Exists = !!FS.exist(File);
+		Others = ParentTools->CountLinkedGroups(Ref.c_str(), Group);
+		ImGui::TextDisabled("groups\\%s.group", Ref.c_str());
+	}
+	else
+		ImGui::TextDisabled("Give the template a name.");
+	if (Exists)
+		ImGui::TextColored(ImVec4(1.f, 0.6f, 0.2f, 1.f), "This template exists and will be replaced.");
+	if (Others)
+		ImGui::TextColored(ImVec4(1.f, 0.6f, 0.2f, 1.f), "%d other linked group(s) in this scene will be rebuilt from it.", Others);
+	if (!Group)
+		ImGui::TextColored(ImVec4(1.f, 0.3f, 0.3f, 1.f), "Select one group.");
+
+	ImGui::Separator();
+	ImGui::BeginDisabled(!Valid || !Group);
+	if (ImGui::Button(Exists ? "Replace" : "Save", { GUIManager->ScaleByDpi(120.f), 0.f }))
+	{
+		ParentTools->SaveSelectedAsTemplate(true, Ref.c_str());
+		Tools->UpdateProperties(true);
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndDisabled();
+	ImGui::SameLine();
+	if (ImGui::Button("Cancel", { GUIManager->ScaleByDpi(120.f), 0.f }))
+		ImGui::CloseCurrentPopup();
+	ImGui::EndPopup();
 }
 
 void UIGroupTool::OnDrawUI()

@@ -16,6 +16,7 @@
 ECORE_API extern bool bIsLevelEditor;
 void DragDrop(const xr_string&, int);
 void GroupTemplateCheck(); // -template_check (Editor/Tools/Group/GroupTemplateCheck.cpp)
+void CoverPreviews(const char* ListFile); // -cover_previews (Editor/Tools/Group/CoverPreviews.cpp)
 
 // -make_lods (with -level): the LOD textures (textures\lod\lod_*) of the scene's multiple usage objects, made by
 // the object library's Make LOD (high quality); the build's validation needs them.
@@ -163,6 +164,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	bool PendingThumbnails = HasCommandLineOption(pCmdLine, "-make_thumbnails"); // (with or without -level)
 	bool PendingMakeLods = false, PendingBuild = false, AsyncMakeLods = false, PendingMakeGame = false, PendingInstall = false,
 		PendingUndoCheck = false, PendingTemplateCheck = false;
+	string_path CoverPreviewsList = "";
 	if (ReadCommandLineValue(pCmdLine, "-level ", LevelName))
 	{
 		string_path LevelPath;
@@ -182,6 +184,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 			PendingInstall = HasCommandLineOption(pCmdLine, "-install");
 			PendingUndoCheck = HasCommandLineOption(pCmdLine, "-undo_check");
 			PendingTemplateCheck = HasCommandLineOption(pCmdLine, "-template_check");
+			ReadCommandLineValue(pCmdLine, "-cover_previews ", CoverPreviewsList);
 		}
 	}
 	// -make_lods and -build run after a few frames, as for someone using the editor: objects update their
@@ -263,7 +266,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 
 		// (on the check run's last frame at the latest: a -frames limit below 5 must not skip them)
 		const bool LastCheckFrame = CheckRun.FrameLimit > 0 && CheckRun.FrameCount + 1 >= CheckRun.FrameLimit;
-		if ((PendingUndoCheck || PendingTemplateCheck || PendingThumbnails || PendingMakeLods || PendingBuild || PendingMakeGame || PendingInstall) &&
+		if ((PendingUndoCheck || PendingTemplateCheck || CoverPreviewsList[0] || PendingThumbnails || PendingMakeLods || PendingBuild || PendingMakeGame || PendingInstall) &&
 			(FramesBeforeActions == 0 || --FramesBeforeActions == 0 || LastCheckFrame))
 		{
 			if (PendingUndoCheck)
@@ -275,6 +278,11 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 			{
 				GroupTemplateCheck();
 				PendingTemplateCheck = false;
+			}
+			if (CoverPreviewsList[0])
+			{
+				CoverPreviews(CoverPreviewsList);
+				CoverPreviewsList[0] = 0;
 			}
 			if (PendingThumbnails) // -make_thumbnails: UIEditLibrary::MakeMissingThumbnails
 			{

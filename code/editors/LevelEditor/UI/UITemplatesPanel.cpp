@@ -17,7 +17,7 @@ struct TemplateItem
 bool Open = false;
 bool NeedRescan = true;
 xr_vector<TemplateItem> Items;
-xr_vector<xr_string> Categories;
+xr_vector<xr_string> CategoryList;
 xr_string CurrentCategory; // "" with AllCategories: every category
 bool AllCategories = true;
 xr_string SelectedRef;
@@ -32,7 +32,7 @@ struct DragDropData
 void Rescan()
 {
 	Items.clear();
-	Categories.clear();
+	CategoryList.clear();
 
 	string_path Root;
 	FS.update_path(Root, _groups_, "");
@@ -50,13 +50,13 @@ void Rescan()
 		Item.Category = Slash == xr_string::npos ? "" : Item.Ref.substr(0, Slash);
 		Item.Name = Slash == xr_string::npos ? Item.Ref : Item.Ref.substr(Slash + 1);
 		Item.File = xr_string(Root) + Relative;
-		if (std::find(Categories.begin(), Categories.end(), Item.Category) == Categories.end())
-			Categories.push_back(Item.Category);
+		if (std::find(CategoryList.begin(), CategoryList.end(), Item.Category) == CategoryList.end())
+			CategoryList.push_back(Item.Category);
 		Items.push_back(Item);
 	}
-	std::sort(Categories.begin(), Categories.end());
+	std::sort(CategoryList.begin(), CategoryList.end());
 	std::sort(Items.begin(), Items.end(), [](const TemplateItem& A, const TemplateItem& B) { return A.Ref < B.Ref; });
-	if (!AllCategories && std::find(Categories.begin(), Categories.end(), CurrentCategory) == Categories.end())
+	if (!AllCategories && std::find(CategoryList.begin(), CategoryList.end(), CurrentCategory) == CategoryList.end())
 		AllCategories = true;
 }
 
@@ -105,6 +105,18 @@ void UITemplatesPanel::Invalidate()
 	NeedRescan = true;
 }
 
+const xr_vector<xr_string>& UITemplatesPanel::Categories()
+{
+	// (not while the window is open: a rescan frees the thumbnails its tiles may have drawn this frame, so it is
+	// left to the window's own Draw)
+	if (NeedRescan && !Open)
+	{
+		Rescan();
+		NeedRescan = false;
+	}
+	return CategoryList;
+}
+
 void UITemplatesPanel::Destroy()
 {
 	Open = false;
@@ -133,7 +145,7 @@ void UITemplatesPanel::Draw()
 		{
 			if (ImGui::Selectable("All categories", AllCategories))
 				AllCategories = true;
-			for (const xr_string& Category : Categories)
+			for (const xr_string& Category : CategoryList)
 			{
 				if (ImGui::Selectable(CategoryLabel(Category), !AllCategories && Category == CurrentCategory))
 				{

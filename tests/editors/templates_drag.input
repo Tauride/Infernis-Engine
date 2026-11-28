@@ -1,5 +1,7 @@
-# Mouse input scenario for the Level Editor (-input, see code/editors/xrECore/Editor/EditorInputScript.h):
-# opens the Templates window from the Scene menu, clicks a template's tile, and drags the tile into the viewport.
+# Mouse and keyboard input scenario for the Level Editor (-input, see
+# code/editors/xrECore/Editor/EditorInputScript.h): opens the Templates window from the Scene menu, clicks a
+# template's tile, drags the tile into the viewport, and saves the placed group as a new template through the
+# Save As Template dialog, with a typed category and name.
 # Played by run_templates_drag.ps1, which makes the template (groups\_check\template_check_kept) first and reads
 # the editor's log afterwards. Screenshots go to the workspace's logs folder.
 wait 5
@@ -14,3 +16,18 @@ drag "Templates" "tile:_check\template_check_kept" to "canvas" @0.5,0.6 frames 1
 wait 5
 shot logs\templates_drag_dropped.png
 wait 2
+
+# The placed group is selected and the Group tool is up: Save As New, the category and the name typed over the
+# ones the dialog starts with (the name in mixed case: templates are kept in lower case).
+click "Save As New ..."
+wait 3
+click "Save As Template" "##template_category"
+key ctrl+a
+type _check\typed
+click "Save As Template" "##template_name"
+key ctrl+a
+type Template_Check_Typed
+wait 2
+shot logs\templates_drag_dialog.png
+click "Save As Template" "Save"
+wait 5

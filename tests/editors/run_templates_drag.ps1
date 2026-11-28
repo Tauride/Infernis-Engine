@@ -52,6 +52,7 @@ try {
     Test-Line $Played '-input: line \d+: click "Templates" at' 'the Templates menu item was clicked'
     Test-Line $Played "template_check_kept' is the Group tool's current object" 'a click on the tile made it the current object'
     Test-Line $Played "template_check_kept' placed as group .* \(2 members\)" 'the drag placed the template in the scene'
+    Test-Line $Played "saved as template '_check\\typed\\template_check_typed'" 'the dialog saved the group under the typed category and name'
     Test-Line $Played '-input: done, 0 command\(s\) failed' 'every command of the script ran'
     $Played.Log | Where-Object { $_ -match '^! (-input|Drop)' } | ForEach-Object { Write-Host "          $_" }
     if ($Played.ExitCode -ne 0) { $Failures += "the editor's exit code ($($Played.ExitCode))" }
@@ -60,6 +61,11 @@ finally {
     $Kept = Join-Path $Workspace 'rawdata\groups\_check'
     if (Test-Path $Kept) {
         Remove-Item (Join-Path $Kept 'template_check_kept*') -ErrorAction SilentlyContinue
+        $Typed = Join-Path $Kept 'typed' # the template the dialog step saves
+        if (Test-Path $Typed) {
+            Remove-Item (Join-Path $Typed 'template_check_typed.group'), (Join-Path $Typed 'template_check_typed.thm') -ErrorAction SilentlyContinue
+            if (-not (Get-ChildItem $Typed)) { Remove-Item $Typed }
+        }
         if (-not (Get-ChildItem $Kept)) { Remove-Item $Kept }
     }
 }

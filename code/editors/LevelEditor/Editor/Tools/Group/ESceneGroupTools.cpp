@@ -210,6 +210,18 @@ void ESceneGroupTool::ReloadRefsSelectedObject()
     	ELog.Msg	(mtError,"Nothing selected.");
 }
 
+int ESceneGroupTool::CountLinkedGroups(const char* ref_name, CGroupObject* except)
+{
+    int cnt = 0;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
+    {
+        CGroupObject* group = smart_cast<CGroupObject*>(*it);
+        if (group != except && !group->IsDetached() && group->RefCompare(ref_name))
+            cnt++;
+    }
+    return cnt;
+}
+
 int ESceneGroupTool::ReloadAllLinked()
 {
     ObjectList lst;
@@ -442,6 +454,28 @@ void ESceneGroupTool::OnActivate()
 // thumbnails are (UIEditLibrary::MakeObjectThumbnail). Saved next to the group file, under the template's name, where
 // the content browser, the chooser and the Templates window look for it. IX-Ray's was a shot of the viewport as it
 // was, saved under the scene object's name.
+xr_string ESceneGroupTool::s_ThumbnailPicture;
+
+// A 32-bit BMP of the thumbnail's pixels (0xAARRGGBB words, bottom row first: the file's own order).
+static void WriteThumbnailPicture(const char* FileName, const U32Vec& Pixels, u32 Size)
+{
+    FILE* File = fopen(FileName, "wb");
+    if (!File)
+    {
+        Msg("! Thumbnail: cannot write '%s'", FileName);
+        return;
+    }
+    const u32 DataSize = Size * Size * 4;
+#pragma pack(push, 1)
+    struct { u16 Type; u32 FileSize; u32 Reserved; u32 Offset; u32 HeaderSize; s32 Width; s32 Height; u16 Planes; u16 Bits;
+             u32 Compression; u32 ImageSize; s32 XPPM; s32 YPPM; u32 Used; u32 Important; } Header =
+        { 0x4D42, 54 + DataSize, 0, 54, 40, s32(Size), s32(Size), 1, 32, 0, DataSize, 2835, 2835, 0, 0 };
+#pragma pack(pop)
+    fwrite(&Header, sizeof(Header), 1, File);
+    fwrite(Pixels.data(), 4, Size * Size, File);
+    fclose(File);
+}
+
 bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
 {
     if (!group || !group->HasReference())
@@ -503,12 +537,12 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
     float Radius = 0.f;
     Fmatrix View, Project;
     const float Fov = deg2rad(60.f);
+    Dir.setHP(deg2rad(-135.f), deg2rad(-25.f));
     auto FrameBox = [&]()
     {
         Box.getcenter(Center);
         Radius = std::max(Box.getradius(), 0.05f);
         const float Distance = Radius / std::sin(Fov * 0.5f) * 1.05f;
-        Dir.setHP(deg2rad(-135.f), deg2rad(-25.f));
         Up.set(0.f, 1.f, 0.f);
         Pos.mad(Center, Dir, -Distance);
         View.build_camera_dir(Pos, Dir, Up);
@@ -565,6 +599,22 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
                 Person.min.x -= 0.5f; Person.min.z -= 0.5f;
                 Person.max.x += 0.5f; Person.max.z += 0.5f; Person.max.y += 1.8f;
                 Box.merge(Person);
+                if (!Reframe)
+                {
+                    // Seen from the front of the first preview model, 35 degrees to its side and 25 above:
+                    // the picture of a template does not depend on where in the level its group stands.
+                    Fvector Front = M.k;
+                    Front.y = 0.f;
+                    if (Front.square_magnitude() > EPS)
+                    {
+                        Front.normalize();
+                        const float A = deg2rad(35.f), P = deg2rad(25.f);
+                        Fvector Side;
+                        Side.set(Front.x * std::cos(A) + Front.z * std::sin(A), 0.f, -Front.x * std::sin(A) + Front.z * std::cos(A));
+                        Dir.set(-Side.x * std::cos(P), -std::sin(P), -Side.z * std::cos(P));
+                        Dir.normalize();
+                    }
+                }
                 Reframe = true;
             }
         }
@@ -615,6 +665,9 @@ bool ESceneGroupTool::MakeTemplateThumbnail(CGroupObject* group)
     if (!Drawn)
         ELog.Msg(mtError, "Template '%s': its thumbnail is the background alone (nothing was drawn; %d members, framed at %.2f, %.2f, %.2f, radius %.2f).",
                  group->RefName(), int(members.size()), Center.x, Center.y, Center.z, Radius);
+
+    if (!s_ThumbnailPicture.empty())
+        WriteThumbnailPicture(s_ThumbnailPicture.c_str(), pixels, Size);
 
     SStringVec lst;
     for (CCustomObject* Member : members)

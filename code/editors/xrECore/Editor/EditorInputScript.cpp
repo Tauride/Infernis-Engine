@@ -53,6 +53,49 @@ bool IsNumber(const xr_string& Token)
 	strtod(Token.c_str(), &End);
 	return End && *End == 0;
 }
+// "ctrl+a", "enter": the key and its modifiers; false for a name that is not known.
+bool ParseKey(const xr_string& Text, int& Key, int& Mods)
+{
+	Key = ImGuiKey_None;
+	Mods = 0;
+	size_t Start = 0;
+	while (Start <= Text.size())
+	{
+		size_t Plus = Text.find('+', Start);
+		if (Plus == xr_string::npos)
+			Plus = Text.size();
+		const xr_string Part = Text.substr(Start, Plus - Start);
+		Start = Plus + 1;
+		if (Part == "ctrl")
+			Mods |= ImGuiMod_Ctrl;
+		else if (Part == "shift")
+			Mods |= ImGuiMod_Shift;
+		else if (Part == "alt")
+			Mods |= ImGuiMod_Alt;
+		else if (Part.size() == 1 && Part[0] >= 'a' && Part[0] <= 'z')
+			Key = ImGuiKey_A + (Part[0] - 'a');
+		else if (Part.size() == 1 && Part[0] >= '0' && Part[0] <= '9')
+			Key = ImGuiKey_0 + (Part[0] - '0');
+		else
+		{
+			static const struct { const char* Name; ImGuiKey Key; } Names[] = {
+				{ "enter", ImGuiKey_Enter }, { "escape", ImGuiKey_Escape }, { "tab", ImGuiKey_Tab },
+				{ "backspace", ImGuiKey_Backspace }, { "delete", ImGuiKey_Delete }, { "home", ImGuiKey_Home },
+				{ "end", ImGuiKey_End }, { "left", ImGuiKey_LeftArrow }, { "right", ImGuiKey_RightArrow },
+				{ "up", ImGuiKey_UpArrow }, { "down", ImGuiKey_DownArrow }, { "space", ImGuiKey_Space } };
+			bool Found = false;
+			for (const auto& Name : Names)
+				if (Part == Name.Name)
+				{
+					Key = Name.Key;
+					Found = true;
+				}
+			if (!Found)
+				return false;
+		}
+	}
+	return Key != ImGuiKey_None;
+}
 } // namespace
 
 bool CEditorInputScript::ParseTarget(const xr_vector<xr_string>& Tokens, size_t& Index, STarget& Target) const
@@ -138,9 +181,16 @@ bool CEditorInputScript::Load(const char* FileName)
 				Index += 2;
 			}
 		}
-		else if (Word == "shot" || Word == "log")
+		else if (Word == "key")
 		{
-			Command.Type = Word == "shot" ? EType::Shot : EType::Log;
+			Command.Type = EType::Key;
+			Parsed = Tokens.size() == 2 && ParseKey(Tokens[1], Command.Key, Command.Mods);
+			Command.Text = Parsed ? Tokens[1] : "";
+			Index = 2;
+		}
+		else if (Word == "shot" || Word == "log" || Word == "type")
+		{
+			Command.Type = Word == "shot" ? EType::Shot : Word == "log" ? EType::Log : EType::Type;
 			// the rest of the line, quoted or not
 			for (; Index < Tokens.size(); ++Index)
 			{
@@ -245,6 +295,38 @@ bool CEditorInputScript::Update()
 		Msg("* -input: %s", Command.Text.c_str());
 		Next();
 		break;
+	case EType::Type:
+		// the characters at once, then two frames for the field to take them
+		if (m_Step++ == 0)
+		{
+			ImGui::GetIO().AddInputCharactersUTF8(Command.Text.c_str());
+			Msg("* -input: line %d: type \"%s\"", Command.Line, Command.Text.c_str());
+		}
+		else if (m_Step > 2)
+			Next();
+		break;
+	case EType::Key:
+	{
+		// modifiers and key down for two frames, up, a frame of rest
+		ImGuiIO& IO = ImGui::GetIO();
+		const int Step = m_Step++;
+		if (Step == 0 || Step == 2)
+		{
+			const bool Down = Step == 0;
+			if (Command.Mods & ImGuiMod_Ctrl)
+				IO.AddKeyEvent(ImGuiMod_Ctrl, Down);
+			if (Command.Mods & ImGuiMod_Shift)
+				IO.AddKeyEvent(ImGuiMod_Shift, Down);
+			if (Command.Mods & ImGuiMod_Alt)
+				IO.AddKeyEvent(ImGuiMod_Alt, Down);
+			IO.AddKeyEvent(ImGuiKey(Command.Key), Down);
+			if (Down)
+				Msg("* -input: line %d: key %s", Command.Line, Command.Text.c_str());
+		}
+		else if (Step >= 3)
+			Next();
+		break;
+	}
 	case EType::Shot:
 		if (m_Step++ == 0)
 			EDevice->RequestScreenshot(Command.Text.c_str());

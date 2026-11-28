@@ -5,6 +5,7 @@
 #include "Editor/Scene/LEPhysics.h"
 #include "Editor/Builder/Builder.h"
 #include "UI/UIEditLibrary.h"
+#include "Editor/LevelInstall.h"
 
 #include "xrEngine/IGame_Persistent.h"
 #include "xrEngine/XR_IOConsole.h"
@@ -39,7 +40,47 @@ static void MakeSceneLODs(bool Async)
 // AI map, the game and spawn data, HOM, SOM and each tool's export, into $game_levels$\<level>.
 static void BuildScene()
 {
-	Msg("* -build: %s", Builder.Compile(false, false) ? "done" : "FAILED");
+	UI->BusyBegin("Make All");
+	const bool Done = Builder.Compile(false, false);
+	UI->BusyEnd();
+	Msg("* -build: %s", Done ? "done" : "FAILED");
+}
+
+// -make_game (with -level): Compile\Make Game: only the level's description, game and spawn data (level.ltx,
+// level.game, level.spawn, with the breakables and ladders), without emptying the level folder as -build does.
+// After a spawn or patrol path change it is followed by xrAI's spawn step alone; the compiled geometry stays.
+static void MakeGame()
+{
+	UI->BusyBegin("Make Game");
+	const bool Done = Builder.MakeGame();
+	UI->BusyEnd();
+	Msg("* -make_game: %s", Done ? "done" : "FAILED");
+}
+
+// -install (with -level): Compile\Install's Install Current Level and Install Game Spawn, after -build or
+// -make_game, with the settings of Compile\Install\Configure.
+static void InstallLevel()
+{
+	UI->BusyBegin("Install");
+	const bool Done = LevelInstall::InstallLevel() && LevelInstall::InstallSpawn();
+	UI->BusyEnd();
+	Msg("* -install: %s", Done ? "done" : "FAILED");
+}
+
+// -undo_check (with -level): an undo step and its undo right away, the scene's sector, portal and group counts
+// logged before and after. Undo reloads the scene from the binary form the undo stack keeps (SaveStream/LoadStream),
+// which the .part files do not use: sectors failed there and were dropped.
+static void UndoCheck()
+{
+	auto Counts = []() { return xr_string().append(std::to_string(Scene->ObjCount(OBJCLASS_SECTOR)).c_str()).append(" sectors, ")
+		.append(std::to_string(Scene->ObjCount(OBJCLASS_PORTAL)).c_str()).append(" portals, ")
+		.append(std::to_string(Scene->ObjCount(OBJCLASS_GROUP)).c_str()).append(" groups"); };
+	const xr_string Before = Counts();
+	Scene->UndoSave();
+	Scene->UndoSave();
+	Scene->Undo();
+	const xr_string After = Counts();
+	Msg("* -undo_check: %s before, %s after the undo: %s", Before.c_str(), After.c_str(), Before == After ? "same" : "DIFFERENT");
 }
 
 // Infernis: written like the other ported editors' entry points. IX-Ray's also shows its launcher's splash screen,
@@ -103,7 +144,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 	// A level named on the command line: -level <name>, a scene under $maps$ without the extension (e.g.
 	// "jupiter" or "!FinalSP\jupiter"), or a full path to a .level file. The load command takes a full path.
 	string_path LevelName = "";
-	bool PendingMakeLods = false, PendingBuild = false, AsyncMakeLods = false;
+	bool PendingThumbnails = HasCommandLineOption(pCmdLine, "-make_thumbnails"); // (with or without -level)
+	bool PendingMakeLods = false, PendingBuild = false, AsyncMakeLods = false, PendingMakeGame = false, PendingInstall = false,
+		PendingUndoCheck = false;
 	if (ReadCommandLineValue(pCmdLine, "-level ", LevelName))
 	{
 		string_path LevelPath;
@@ -119,6 +162,9 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 			AsyncMakeLods = HasCommandLineOption(pCmdLine, "-make_lods_async");
 			PendingMakeLods |= AsyncMakeLods;
 			PendingBuild = HasCommandLineOption(pCmdLine, "-build");
+			PendingMakeGame = HasCommandLineOption(pCmdLine, "-make_game") && !PendingBuild; // (-build does it too)
+			PendingInstall = HasCommandLineOption(pCmdLine, "-install");
+			PendingUndoCheck = HasCommandLineOption(pCmdLine, "-undo_check");
 		}
 	}
 	// -make_lods and -build run after a few frames, as for someone using the editor: objects update their
@@ -191,12 +237,26 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 		CheckRun.BeforeFrame();
 		MainForm->Frame();
 		UIEditLibrary::LODJobUpdate(); // (between frames: it renders the objects' views)
+		LUI->RunPendingBetweenFrames(); // the menu's builds (CLevelMain::RunBetweenFrames)
 
 		// (on the check run's last frame at the latest: a -frames limit below 5 must not skip them)
 		const bool LastCheckFrame = CheckRun.FrameLimit > 0 && CheckRun.FrameCount + 1 >= CheckRun.FrameLimit;
-		if ((PendingMakeLods || PendingBuild) &&
+		if ((PendingUndoCheck || PendingThumbnails || PendingMakeLods || PendingBuild || PendingMakeGame || PendingInstall) &&
 			(FramesBeforeActions == 0 || --FramesBeforeActions == 0 || LastCheckFrame))
 		{
+			if (PendingUndoCheck)
+			{
+				UndoCheck();
+				PendingUndoCheck = false;
+			}
+			if (PendingThumbnails) // -make_thumbnails: UIEditLibrary::MakeMissingThumbnails
+			{
+				UI->BusyBegin("Make Missing Thumbnails");
+				UIEditLibrary::MakeMissingThumbnails();
+				UI->BusyEnd();
+				Msg("* -make_thumbnails: done");
+				PendingThumbnails = false;
+			}
 			if (PendingMakeLods)
 				MakeSceneLODs(AsyncMakeLods);
 			PendingMakeLods = false;
@@ -205,6 +265,16 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* pCmdLin
 			{
 				BuildScene();
 				PendingBuild = false;
+			}
+			if (PendingMakeGame)
+			{
+				MakeGame();
+				PendingMakeGame = false;
+			}
+			if (PendingInstall && !PendingBuild)
+			{
+				InstallLevel();
+				PendingInstall = false;
 			}
 		}
 

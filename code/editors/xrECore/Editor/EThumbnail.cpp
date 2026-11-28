@@ -62,7 +62,9 @@ void EImageThumbnail::Update(IRHISurface*& Texture)
 	RHITextureDesc Desc;
 	Desc.Width = THUMB_WIDTH;
 	Desc.Height = THUMB_HEIGHT;
-	Desc.Format = ERHI_FORMAT::R8G8B8A8_UNORM;
+	// Infernis: GSC's thumbnail pixels are 0xAARRGGBB words (blue first in memory, as DXTUtils loads them and GSC's
+	// .thm files store them), not IX-Ray's RGBA bytes: as R8G8B8A8 red and blue came out swapped
+	Desc.Format = ERHI_FORMAT::B8G8R8A8_UNORM;
 	Desc.MipLevels = 1;
 	Desc.ArraySize = 1;
 	Desc.Usage = ERHI_USAGE::USAGE_DEFAULT;

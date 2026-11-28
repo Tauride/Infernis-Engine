@@ -179,6 +179,15 @@ void SFillPropData::load() {
         smart_covers.push_back(luabind::object_cast<LPCSTR>(I.key()));
 
     std::sort(smart_covers.begin(), smart_covers.end(), logical_string_predicate());
+
+    const auto to_shared = [](const RStringVec& from, xr_vector<shared_str>& to) {
+        to.clear();
+        for (const auto& s : from)
+            to.push_back(s.c_str());
+    };
+    to_shared(level_ids, level_list);
+    to_shared(character_profiles, character_profile_list);
+    to_shared(smart_covers, smart_cover_list);
 };
 
 void SFillPropData::unload() {
@@ -189,6 +198,9 @@ void SFillPropData::unload() {
     spawn_story_names.clear();
     character_profiles.clear();
     smart_covers.clear();
+    level_list.clear();
+    character_profile_list.clear();
+    smart_cover_list.clear();
 };
 
 void SFillPropData::dec() {
@@ -216,12 +228,9 @@ void CSE_ALifeTraderAbstract::FillProps(LPCSTR pref, PropItemVec& items) {
     PHelper().CreateU32(items, PrepareKey(pref, *base()->s_name, "Money"), &m_dwMoney, 0, u32(-1));
     PHelper().CreateFlag32(items, PrepareKey(pref, *base()->s_name, "Trader\\Infinite ammo"),
                            &m_trader_flags, eTraderFlagInfiniteAmmo);
-    // TODO: [imdex] fix this after shared_str remove
-    shared_str tmp(fp_data.character_profiles.begin()->c_str());
     RListValue* value = PHelper().CreateRList(
         items, PrepareKey(pref, *base()->s_name, "npc profile"), &m_sCharacterProfile,
-        &tmp, fp_data.character_profiles.size());
-    *fp_data.character_profiles.begin() = *tmp;
+        fp_data.character_profile_list.data(), (u32)fp_data.character_profile_list.size());
 
     value->OnChangeEvent.bind(this, &CSE_ALifeTraderAbstract::OnChangeProfile);
 #endif // #ifdef XRSE_FACTORY_EXPORTS
@@ -283,12 +292,9 @@ void CSE_ALifeGraphPoint::FillProps(LPCSTR pref, PropItemVec& items) {
                             &*fp_data.locations[2].begin(), fp_data.locations[2].size());
     PHelper().CreateRToken8(items, PrepareKey(pref, *s_name, "Location\\4"), &m_tLocations[3],
                             &*fp_data.locations[3].begin(), fp_data.locations[3].size());
-    // TODO: [imdex] fix this after shared_str remove
-    shared_str tmp(fp_data.level_ids.begin()->c_str());
     PHelper().CreateRList(items, PrepareKey(pref, *s_name, "Connection\\Level name"),
-                          &m_caConnectionLevelName, &tmp,
-                          fp_data.level_ids.size());
-    *fp_data.level_ids.begin() = *tmp;
+                          &m_caConnectionLevelName, fp_data.level_list.data(),
+                          (u32)fp_data.level_list.size());
     PHelper().CreateRText(items, PrepareKey(pref, *s_name, "Connection\\Point name"),
                           &m_caConnectionPointName);
 #endif // #ifdef XRSE_FACTORY_EXPORTS
@@ -840,11 +846,8 @@ void CSE_ALifeLevelChanger::FillProps(LPCSTR pref, PropItemVec& items) {
 #ifdef XRSE_FACTORY_EXPORTS
     inherited::FillProps(pref, items);
 
-    // TODO: [imdex] fix this after shared_str remove
-    shared_str tmp(fp_data.level_ids.begin()->c_str());
     PHelper().CreateRList(items, PrepareKey(pref, *s_name, "Level to change"), &m_caLevelToChange,
-                          &tmp, fp_data.level_ids.size());
-    *fp_data.level_ids.begin() = *tmp;
+                          fp_data.level_list.data(), (u32)fp_data.level_list.size());
     PHelper().CreateRText(items, PrepareKey(pref, *s_name, "Level point to change"),
                           &m_caLevelPointToChange);
 

@@ -308,8 +308,8 @@ void clear_temp_folder() {
     FILES::const_iterator E = files.end();
     for (; I != E; ++I) {
         if (DeleteFile(**I))
-            Msg("file %s is successfully deleted", **I);
+            Msg("file %s is successfully deleted", FS.log_path(**I));
         else
-            Msg("cannot delete file %s", **I);
+            Msg("cannot delete file %s", FS.log_path(**I));
     }
 }

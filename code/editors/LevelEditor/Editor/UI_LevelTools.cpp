@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Utils/Cursor3D.h"
 #include "UI/UIEditLibrary.h"
+#include "LevelInstall.h"
 #include "Scene/LEPhysics.h"
 #include "../Viewports/ViewportMesh.h"
 
@@ -686,13 +687,15 @@ void CLevelTool::RunXrLC()
 	string_path CommandLine;
 	const xr_string& CompPath = ((CLevelPreferences*)EPrefs)->Compiler_xrLC.c_str();
 
+	// Infernis: as build_level.ps1 runs it: -embree (the light rays go to Embree) and -skip_invalid_faces (removes
+	// the degenerate faces that stop the build, as SoC's Cordon has)
 	if (CompPath.empty())
 	{
-		xr_sprintf(CommandLine, "xrLC.exe -f %s", Scene->m_LevelOp.m_FNLevelPath.c_str());
+		xr_sprintf(CommandLine, "xrLC.exe -f %s -embree -skip_invalid_faces", Scene->m_LevelOp.m_FNLevelPath.c_str());
 	}
 	else
 	{
-		xr_sprintf(CommandLine, "%s -f %s", CompPath.data(), Scene->m_LevelOp.m_FNLevelPath.c_str());
+		xr_sprintf(CommandLine, "%s -f %s -embree -skip_invalid_faces", CompPath.data(), Scene->m_LevelOp.m_FNLevelPath.c_str());
 	}
 
 	Msg("~ Run %s.\n", CommandLine);
@@ -730,13 +733,15 @@ void CLevelTool::RunXrDO()
 
 	string_path CommandLine;
 	const xr_string& CompPath = ((CLevelPreferences*)EPrefs)->Compiler_xrDO.c_str();
+	// Infernis: -embree, as build_level.ps1 runs it: the light rays go to Embree (without it, Cordon's grass takes
+	// half an hour and more on xrCDB)
 	if (CompPath.empty())
 	{
-		xr_sprintf(CommandLine, "xrDO_light.exe -f %s", Scene->m_LevelOp.m_FNLevelPath.c_str());
+		xr_sprintf(CommandLine, "xrDO_light.exe -f %s -embree", Scene->m_LevelOp.m_FNLevelPath.c_str());
 	}
 	else
 	{
-		xr_sprintf(CommandLine, "%s -f %s", CompPath.data(), Scene->m_LevelOp.m_FNLevelPath.c_str());
+		xr_sprintf(CommandLine, "%s -f %s -embree", CompPath.data(), Scene->m_LevelOp.m_FNLevelPath.c_str());
 	}
 	Msg("~ Run %s.\n", CommandLine);
 	// Start the child process. 
@@ -775,11 +780,11 @@ void CLevelTool::RunXrAI_Spawn(bool current_level)
 	const xr_string& CompPath = ((CLevelPreferences*)EPrefs)->Compiler_xrAI.c_str();
 	if (CompPath.empty())
 	{
-		xr_sprintf(CommandLine, "xrAI.exe -no_separator_check -s %s -out all", current_level ? Scene->m_LevelOp.m_FNLevelPath.c_str() : "");
+		xr_sprintf(CommandLine, "xrAI.exe -no_separator_check -s %s -out %s", current_level ? Scene->m_LevelOp.m_FNLevelPath.c_str() : "", LevelInstall::SpawnName().c_str());
 	}
 	else
 	{
-		xr_sprintf(CommandLine, "%s -no_separator_check -s %s -out all", CompPath.data(), current_level ? Scene->m_LevelOp.m_FNLevelPath.c_str() : "");
+		xr_sprintf(CommandLine, "%s -no_separator_check -s %s -out %s", CompPath.data(), current_level ? Scene->m_LevelOp.m_FNLevelPath.c_str() : "", LevelInstall::SpawnName().c_str());
 	}
 	Msg("~ Run %s.\n", CommandLine);
 	// Start the child process. 

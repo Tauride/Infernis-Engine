@@ -54,7 +54,14 @@ static bool GetPointColorOfSurface(CSurface* surf, SPickQuery::SResult* R, u32& 
     }
     else
     {
-        Msg("! Error creating lod. Try again!");
+        // Infernis: once per surface (this runs per ray, on the LOD job's workers): IX-Ray logged every ray, which
+        // for one texture that fails to load filled the log with millions of lines. The texel counts as a miss.
+        static xrCriticalSection reported_lock;
+        static xr_set<const CSurface*> reported;
+        xrCriticalSectionGuard guard(reported_lock);
+        if (reported.insert(surf).second)
+            Msg("! Make LOD: no pixels for texture '%s' (not loaded); its surface is left out of the LOD's colours",
+                surf->m_ImageData->name.c_str());
         return false;
     }
 

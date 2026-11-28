@@ -39,6 +39,9 @@ struct SFillPropData {
     RTokenVec spawn_story_names;
     RStringVec character_profiles;
     RStringVec smart_covers;
+    // Infernis: the same lists as shared_str, for the editors' list properties (CreateRList takes an array of
+    // them). The FillProps passed one local shared_str with the list's size instead, and the property read past it.
+    xr_vector<shared_str> level_list, character_profile_list, smart_cover_list;
     xr_map<shared_str, u32> location_colors;
     u32 counter;
     SFillPropData();

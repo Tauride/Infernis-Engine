@@ -135,7 +135,7 @@ CInifile::CInifile(LPCSTR szFileName, BOOL ReadOnly, BOOL bLoad, BOOL SaveAtEnd,
 
 {
     if (szFileName && strstr(szFileName, "system"))
-        Msg("-----loading %s", szFileName);
+        Msg("-----loading %s", xr_FS ? FS.log_path(szFileName) : szFileName);
 
     m_file_name[0] = 0;
     m_flags.zero();

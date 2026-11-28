@@ -43,6 +43,8 @@ class CSector :
 
     u8				m_bDefault;
     bool			m_bHasLoadError;
+    u32				m_MeshFallbacks = 0; // items whose mesh was missing, given all the object's meshes (AddItemMeshes)
+    void			ReportMeshFallbacks	();
 
     Fbox			m_SectorBox;
 
@@ -55,6 +57,7 @@ class CSector :
 	bool 			FindSectorItem		(const char* O, const char* M, SItemIt& it);
 	void 			LoadSectorDef		( IReader* F );
     void 			LoadSectorDefLTX	( CInifile& ini, const char* sect_name, u32 item_idx );
+    bool			AddItemMeshes		( CSectorItem& sitem, const char* o_name, const char* m_name );
     enum{
     	flNeedUpdateVolume = (1<<0)
     };

@@ -264,7 +264,15 @@ void __stdcall CDetailManager::MT_CALC() {
     std::lock_guard<std::recursive_mutex> lock(MT);
     
     if (m_frame_calc.load(std::memory_order_acquire) != RDEVICE.dwFrame) {
-        if ((m_frame_rendered.load(std::memory_order_acquire) + 1) == RDEVICE.dwFrame) {
+#ifdef _EDITOR
+        // Infernis: the editors draw on demand, not every frame, and nothing schedules this for them (R2-R4 do in
+        // the game): compute whenever the frame draws grass. The game's test below (drawn on the frame before)
+        // left the editors' lists unbuilt, and drawing then read past them (Level Editor, Clear Sky's Cordon).
+        const bool calculate = true;
+#else
+        const bool calculate = (m_frame_rendered.load(std::memory_order_acquire) + 1) == RDEVICE.dwFrame;
+#endif
+        if (calculate) {
             Fvector EYE = RDEVICE.vCameraPosition_saved;
 
             int s_x = iFloor(EYE.x / dm_slot_size + 0.5f);

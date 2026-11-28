@@ -21,8 +21,9 @@ void CDetailManager::soft_Render() {
     
     // Infernis: every list (UpdateVisibleM sorts the items into them by vis_ID); GSC drew list 0 only and never cleared
     // the others, which grew every frame
+    // (only the objects the lists were built for: UpdateVisibleM sizes them, and objects can change in between)
     for (u32 L = 0; L < 3; ++L)
-    for (u32 O = 0; O < objects.size(); ++O) {
+    for (u32 O = 0; O < objects.size() && O < m_visibles[L].size(); ++O) {
         CDetail& Object = *objects[O];
         const u32 vCount_Object = Object.number_vertices;
         const u32 iCount_Object = Object.number_indices;

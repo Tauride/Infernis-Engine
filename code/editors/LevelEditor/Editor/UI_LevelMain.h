@@ -92,6 +92,27 @@ public:
     C3DCursor*   	m_Cursor;
     xr_task_group LoaderEvent;
 
+    // Infernis: work that creates or releases Direct3D resources (the builds, Recalculate Portals) runs on the main
+    // thread between frames. IX-Ray ran it on LoaderEvent's thread while the main thread drew the viewport; the
+    // editor's D3D9 device is not multithreaded, and Make All (Compile\Build) died in its LOD and shader steps.
+    // While a job runs, a window shows its progress (TUI::BusyBegin), titled with the job's name.
+    xr_vector<std::pair<std::function<void()>, xr_string>> m_BetweenFrames;
+    void			RunBetweenFrames		(std::function<void()> Job, const char* Title)
+    {
+        m_BetweenFrames.emplace_back(std::move(Job), Title);
+    }
+    void			RunPendingBetweenFrames	()
+    {
+        auto Jobs = std::move(m_BetweenFrames);
+        m_BetweenFrames.clear();
+        for (auto& [Job, Title] : Jobs)
+        {
+            BusyBegin(Title.c_str());
+            Job();
+            BusyEnd();
+        }
+    }
+
 public:
     				CLevelMain 				();
     virtual 		~CLevelMain				();

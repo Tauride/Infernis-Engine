@@ -103,16 +103,37 @@ FIBITMAP* Surface_Load(char* full_name) {
     return map32;
 }
 
+// The texture through the file system: an addon pack's file is registered under its gamedata path, where no file is
+// on the disk (GSC opened the disk path)
+static FIBITMAP* Surface_LoadFS(LPCSTR full_name) {
+    IReader* R = FS.exist(full_name) ? FS.r_open(full_name) : nullptr;
+    if (!R)
+        return NULL;
+    FIMEMORY* mem = FreeImage_OpenMemory((BYTE*)R->pointer(), R->length());
+    FREE_IMAGE_FORMAT fif = FreeImage_GetFileTypeFromMemory(mem, 0);
+    if (fif == FIF_UNKNOWN)
+        fif = FreeImage_GetFIFFromFilename(full_name);
+    FIBITMAP* map = FreeImage_LoadFromMemory(fif, mem, 0);
+    FreeImage_CloseMemory(mem);
+    FS.r_close(R);
+    if (0 == map || 32 == FreeImage_GetBPP(map))
+        return map;
+    FIBITMAP* map32 = FreeImage_ConvertTo32Bits(map);
+    if (0 == map32)
+        return map;
+    FreeImage_Unload(map);
+    return map32;
+}
+
 u32* Surface_Load(char* name, u32& w, u32& h) {
     if (strchr(name, '.'))
         *(strchr(name, '.')) = 0;
 
-    // detect format
     string_path full;
-    if (!Surface_Detect(full, name))
+    FS.update_path(full, "$game_textures$", strconcat(sizeof(full), full, name, ".dds"));
+    FIBITMAP* map32 = Surface_LoadFS(full);
+    if (!map32)
         return NULL;
-
-    FIBITMAP* map32 = Surface_Load(full);
 
     h = FreeImage_GetHeight(map32);
     w = FreeImage_GetWidth(map32);

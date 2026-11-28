@@ -246,6 +246,26 @@ public:
 	virtual void	ProgressDraw();
 	SPBItem*		ProgressLast		(){return m_ProgressItems.empty()?nullptr:m_ProgressItems.back();}
 
+	// Infernis: a progress window while a long job runs on the main thread between frames (the Level Editor's
+	// builds). Between BusyBegin and BusyEnd the progress updates and log lines draw a frame of their own, a few
+	// times a second: the progress items, the last log line and the time taken, over a blank window. That frame
+	// also takes the window's messages, so that Windows does not mark the editor "Not responding"; the window
+	// events among them (resize, close) are handed back to the main loop when the job ends.
+	void			BusyBegin			(const char* Title);
+	void			BusyEnd				();
+	bool			IsBusy				() const { return m_BusyDepth > 0; }
+	void			BusyLogLine			(const char* Line);
+	void			DrawBusyFrame		(bool Force = false);
+private:
+	int				m_BusyDepth = 0;
+	xr_string		m_BusyTitle;
+	xr_string		m_BusyLastLine;
+	u32				m_BusyThread = 0;
+	u64				m_BusyStart = 0;
+	u64				m_BusyLastDraw = 0;
+	bool			m_BusyDrawing = false;
+public:
+
 public:
 	// Progress load
 	volatile bool IsLoading = false;

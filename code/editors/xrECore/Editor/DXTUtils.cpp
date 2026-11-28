@@ -11,10 +11,23 @@
 namespace
 {
 // Loads an image file into 32-bit pixels. False when the device is not up or D3DX cannot read the file.
+// A file the engine's file system knows is read through it: an addon pack's file is registered under its gamedata
+// path, where no file is on the disk. Other files (editor icons and the like) are read from the disk.
 bool LoadPixels(const char* FileName, u32& Width, u32& Height, U32Vec& Pixels)
 {
+    if (!HW.pDevice)
+        return false;
+    IReader* Reader = FS.exist(FileName) ? FS.r_open(FileName) : nullptr;
+    struct ReaderGuard
+    {
+        IReader*& R;
+        ~ReaderGuard() { if (R) FS.r_close(R); }
+    } Guard{Reader};
+
     D3DXIMAGE_INFO Info;
-    if (!HW.pDevice || FAILED(D3DXGetImageInfoFromFileA(FileName, &Info)))
+    const HRESULT InfoResult = Reader ? D3DXGetImageInfoFromFileInMemory(Reader->pointer(), Reader->length(), &Info)
+                                      : D3DXGetImageInfoFromFileA(FileName, &Info);
+    if (FAILED(InfoResult))
         return false;
 
     IDirect3DSurface9* Surface = nullptr;
@@ -23,7 +36,11 @@ bool LoadPixels(const char* FileName, u32& Width, u32& Height, U32Vec& Pixels)
         return false;
 
     bool Loaded = false;
-    if (SUCCEEDED(D3DXLoadSurfaceFromFileA(Surface, nullptr, nullptr, FileName, nullptr, D3DX_FILTER_NONE, 0, nullptr)))
+    const HRESULT LoadResult =
+        Reader ? D3DXLoadSurfaceFromFileInMemory(Surface, nullptr, nullptr, Reader->pointer(), Reader->length(), nullptr,
+                                                 D3DX_FILTER_NONE, 0, nullptr)
+               : D3DXLoadSurfaceFromFileA(Surface, nullptr, nullptr, FileName, nullptr, D3DX_FILTER_NONE, 0, nullptr);
+    if (SUCCEEDED(LoadResult))
     {
         D3DLOCKED_RECT Locked;
         if (SUCCEEDED(Surface->LockRect(&Locked, nullptr, D3DLOCK_READONLY)))

@@ -177,6 +177,11 @@ void ESceneCustomOTool::RemoveSelection()
         }else{
             if((*_F)->Selected() && (*_F)->Locked() && !(*_F)->m_CO_Flags.test(CCustomObject::flObjectInGroup))
                 ELog.Msg(mtError, "Cannot delete locked object '%s'", (*_F)->GetName());
+            // Infernis: say why a group's member stays (it was skipped without a word)
+            else if ((*_F)->Selected() && (*_F)->m_CO_Flags.test(CCustomObject::flObjectInGroup))
+                ELog.Msg(mtError, "Cannot delete '%s': it is in group '%s'. In the Group tool, delete the group or "
+                                  "ungroup it first.", (*_F)->GetName(),
+                         (*_F)->GetOwner() ? (*_F)->GetOwner()->GetName() : "?");
 
             _F++;
         }

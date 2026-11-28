@@ -9,7 +9,7 @@
 *.opendb
 .vs/
 
-build*/
+/build*/
 code/lib/
 code/pdb/
 bin/

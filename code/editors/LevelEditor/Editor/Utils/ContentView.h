@@ -3,6 +3,11 @@
 
 #include "ThmProperties.h"
 
+// Infernis: a file's path under an FS alias's folder (e.g. $objects$: "statics\shkaf\shkaf_1.object"), from the
+// content browser's path of it: absolute, or relative to the working folder (the folder tree's). False when it is not
+// under that folder.
+bool ContentPathUnderAlias(const xr_string& BrowserPath, LPCSTR Alias, xr_string& Relative);
+
 class CContentView:
 	public IEditorWnd
 {

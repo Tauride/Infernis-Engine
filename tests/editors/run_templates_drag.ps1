@@ -20,7 +20,9 @@ $Script = Join-Path $PSScriptRoot 'templates_drag.input'
 $Failures = @()
 
 function Invoke-Editor([string[]]$Arguments) {
-    $Process = Start-Process -FilePath $Editor -WorkingDirectory $Workspace -ArgumentList $Arguments -PassThru
+    # (Start-Process joins the arguments with spaces and quotes none: a path with a space has to come quoted)
+    $Quoted = $Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+    $Process = Start-Process -FilePath $Editor -WorkingDirectory $Workspace -ArgumentList $Quoted -PassThru
     if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) {
         $Process.Kill()
         throw "LevelEditor did not finish in $TimeoutSeconds s: $Arguments"

@@ -269,7 +269,9 @@ void GroupTemplateCheck()
 		Step("the detached group keeps its own", MemberCount(Detached) == 2 && Detached->IsDetached());
 
 		// Reload All Linked: the two linked groups of template B, not the detached one
+		const xr_string NameBefore = FirstMember(Linked) ? FirstMember(Linked)->GetName() : "";
 		const int Reloaded = GroupTool()->ReloadAllLinked();
+		Step("a rebuilt member keeps its name", !NameBefore.empty() && FirstMember(Linked) && NameBefore == FirstMember(Linked)->GetName());
 		Step("reload all linked", Reloaded >= 2 && FindGroup(GroupName) && MemberCount(FindGroup(GroupName)) == 1 &&
 								  MemberCount(Detached) == 2 && Detached->IsDetached());
 	}

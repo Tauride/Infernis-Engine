@@ -186,6 +186,9 @@ void ESceneGroupTool::ReloadGroups(ObjectList& groups)
 
     Scene->LoadToolLTX		(OBJCLASS_SECTOR, temp_file_name_sector);
     Scene->LoadToolLTX		(OBJCLASS_PORTAL, temp_file_name_portal);
+    // Infernis: they were left in the temp folder, two a reload
+    DeleteFileA				(temp_file_name_sector);
+    DeleteFileA				(temp_file_name_portal);
 }
 
 void ESceneGroupTool::ReloadRefsSelectedObject()
@@ -293,7 +296,7 @@ void ESceneGroupTool::RevertSelected(bool bConfirm)
         return;
     }
     if (bConfirm && mrYes != ELog.DlgMsg(mtConfirmation, mbYes | mbNo,
-            "Revert %d group(s) to their templates?\nThe changes made to their members are lost (Undo brings them back).", int(lst.size())))
+            "Revert %d group(s) to their templates?\nThe changes made to their members are lost, and objects added to a group are deleted with it (Undo brings them back).", int(lst.size())))
         return;
     ReloadGroups(lst);
 }

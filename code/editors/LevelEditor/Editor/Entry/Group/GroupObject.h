@@ -55,7 +55,9 @@ public:
 
     bool			SetReference	(const char* nm);
 	virtual const char*  RefName			(){return m_ReferenceName_.size()?m_ReferenceName_.c_str():"group";}
-	bool    		RefCompare		(const char* nm){return m_ReferenceName_.equal(nm);}
+	// Infernis: without case, as the files are found (IX-Ray: an exact comparison, which took 'Covers\Bench' and
+	// 'covers\bench' for two templates)
+	bool    		RefCompare		(const char* nm){return nm && 0==_stricmp(m_ReferenceName_.size()?m_ReferenceName_.c_str():"", nm);}
 	void 			SetRefName		(const char* nm);
 	void			UpdatePivot		(const char* nm, bool center);
 	virtual bool 	GetBox			(Fbox& box) ;

@@ -6,6 +6,7 @@
 #include <SDL3/SDL_messagebox.h>
 
 #include "ELog.h"
+#include "Splash.h"
 #include "UILogForm.h"
 #include "ui_main.h"
 
@@ -58,6 +59,9 @@ inline TMsgDlgButtons MessageDlg(const char*text, TMsgDlgType mt, int btn)
 		if (btn & mbSkip)	return mrSkip;
 		return mrOK;
 	}
+	// Infernis: the start-up splash stays on top of other windows, this box included (a question asked while the
+	// level named on the command line loads was under it, with the editor waiting for the answer)
+	splash::Close();
 	int Flags = SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
 	const char* Title = "";
 	switch (mt)

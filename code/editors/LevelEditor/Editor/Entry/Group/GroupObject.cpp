@@ -427,8 +427,16 @@ bool CGroupObject::UpdateReference(bool bForceReload)
 	{
 		ObjectsInGroup		ObjectsInGroupBk = m_ObjectsInGroup;
 
+		// Infernis: the names the members have, to give back to the rebuilt ones (below). A smart cover is referred
+		// to by its name; without this a rebuilt member took the template's name made unique again, which is another
+		// name whenever the scene's numbering has a gap.
+		xr_vector<std::pair<ObjClassID, xr_string>> ForcedNames;
 		if(bForceReload)
-		  ClearInternal		(ObjectsInGroupBk);
+		{
+			for (ObjectsInGroup::iterator it=ObjectsInGroupBk.begin(); it!=ObjectsInGroupBk.end(); ++it)
+				ForcedNames.push_back({ it->pObject->FClassID, it->pObject->GetName() });
+			ClearInternal		(ObjectsInGroupBk);
+		}
 		
 		m_ObjectsInGroup.clear();
 		
@@ -486,7 +494,29 @@ bool CGroupObject::UpdateReference(bool bForceReload)
 		}
 
 		ClearInternal		(ObjectsInGroupBk);
-		
+
+		// Infernis: a forced reload of a group that has the members it had (as many, of the same classes, in the
+		// same order): each keeps the name its predecessor had, when that name is free or held by another member
+		// of this group (then the two change names).
+		bool SameMembers = bres && !ForcedNames.empty() && ForcedNames.size()==m_ObjectsInGroup.size();
+		size_t k = 0;
+		for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); SameMembers && it!=m_ObjectsInGroup.end(); ++it, ++k)
+			SameMembers = it->pObject->FClassID==ForcedNames[k].first;
+		k = 0;
+		for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); SameMembers && it!=m_ObjectsInGroup.end(); ++it, ++k)
+		{
+			CCustomObject* Member = it->pObject;
+			const xr_string& Name = ForcedNames[k].second;
+			if (Name==Member->GetName())
+				continue;
+			CCustomObject* Holder = Scene->FindObjectByName(Name.c_str(), Member);
+			if (Holder && Holder->GetOwner()!=this)
+				continue; // (taken meanwhile by an object outside the group)
+			const xr_string Was = Member->GetName();
+			if (Holder)
+				Holder->SetName(Was.c_str());
+			Member->SetName(Name.c_str());
+		}
 	}else
 	{
 		ELog.Msg		(mtError,"ERROR: Can't open group file: '%s'.",fn.c_str());

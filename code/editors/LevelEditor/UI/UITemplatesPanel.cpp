@@ -170,11 +170,14 @@ void UITemplatesPanel::Draw()
 		{
 			const float Right = ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x;
 			int Shown = 0;
+			xr_string Wanted = Filter; // (templates are kept in lower case)
+			for (char& c : Wanted)
+				c = char(tolower((unsigned char)c));
 			for (TemplateItem& Item : Items)
 			{
 				if (!AllCategories && Item.Category != CurrentCategory)
 					continue;
-				if (Filter[0] && Item.Ref.find(Filter) == xr_string::npos)
+				if (!Wanted.empty() && Item.Ref.find(Wanted) == xr_string::npos)
 					continue;
 				if (!Item.ThumbnailTried)
 					LoadThumbnail(Item);

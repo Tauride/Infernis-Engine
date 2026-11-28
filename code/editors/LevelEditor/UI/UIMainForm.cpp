@@ -304,7 +304,7 @@ void UIMainForm::DrawContextMenu()
 	if (ImGui::BeginMenuI("Locking", ICON_FA_LOCK))
 	{
 		ESceneToolBase* SceneTool = Scene->GetTool(LTools->CurrentClassID());
-		ESceneToolBase::ETestResult TestOut = SceneTool->TestSelectedObjectsFlag(CCustomObject::flRT_Locked);
+		ESceneToolBase::ETestResult TestOut = SceneTool->TestSelectedObjectsFlag(CCustomObject::flLocked);
 		bool CanLock = TestOut != ESceneToolBase::ETestResult::All;
 		bool CanUnlock = TestOut != ESceneToolBase::ETestResult::None;
 

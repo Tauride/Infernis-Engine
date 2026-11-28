@@ -43,6 +43,15 @@ public:
 
     void 			 SaveSelectedObject		();
     void 			 ReloadRefsSelectedObject();
+    // Infernis: templates (group files) and the link of the groups placed from them (CGroupObject::m_Detached)
+    CGroupObject*	 SingleSelectedGroup	(bool bMsg);
+    void 			 DetachSelected			();
+    void 			 RevertSelected			(bool bConfirm=true);
+    void 			 AddSelectedToGroup		();
+    // The selected group as a template: a new file (bNew, asked for) or its own, then the scene's other linked
+    // groups of that template are reloaded. ref_name skips the file dialog and the question (checks).
+    bool 			 SaveSelectedAsTemplate	(bool bNew, const char* ref_name=nullptr);
+    void 			 ReloadGroups			(ObjectList& groups);
     void 			 SetCurrentObject		(const char* nm);
 
     const char*			 GetCurrentObject		(){return m_CurrentObject.c_str();}

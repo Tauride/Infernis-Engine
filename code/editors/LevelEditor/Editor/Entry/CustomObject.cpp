@@ -96,7 +96,7 @@ void CCustomObject::Show( bool flag )
 
 void CCustomObject::Lock( bool flag )
 {
-    m_CO_Flags.set		(flRT_Locked,flag);
+    m_CO_Flags.set		(flLocked,flag);
 }
 
 bool   CCustomObject::Editable() const 

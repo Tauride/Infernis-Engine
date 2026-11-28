@@ -54,7 +54,10 @@ public:
 	enum{
 		flSelected_notused			= (1<<0),
 		flVisible_notused			= (1<<1),
-		flLocked_notused			= (1<<2),
+		// Infernis: the lock, in GSC's bit (GSC's scenes keep it there). IX-Ray kept it in this set under flRT_Locked's
+		// value, (1<<6), which is flObjectInGroupUnique: a locked object read as editable in its group, and a group's
+		// editable member as locked (it could not be deleted or picked as unlocked).
+		flLocked					= (1<<2),
 		flMotion					= (1<<3),
 		flRenderAnyWayIfSelected	= (1<<4),
 		flObjectInGroup				= (1<<5),
@@ -140,7 +143,7 @@ public:
 	IC bool 		Motionable		()const {return m_CO_Flags.is(flMotion); 	}
 	IC bool 		Visible			()const {return m_RT_Flags.is(flRT_Visible);	}
 	IC bool 		Selected		()const {return m_RT_Flags.is(flRT_Selected);}
-	IC bool			Locked			()const {return m_CO_Flags.is(flRT_Locked);}
+	IC bool			Locked			()const {return m_CO_Flags.is(flLocked);}
 	IC bool			Valid			()const {return m_RT_Flags.is(flRT_Valid);}
 	IC bool			IsDeleted		()const {return m_RT_Flags.is(flRT_NeedSelfDelete);}
 

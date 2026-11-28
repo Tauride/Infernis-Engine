@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Editor/Utils/ContentView.h" // ContentPathUnderAlias
 
 void ESceneGroupTool::CreateControls()
 {
@@ -154,46 +155,199 @@ CCustomObject* ESceneGroupTool::CreateObject(LPVOID data, const char* name)
     return O;
 }
 
+// Infernis: the reload itself, shared by Reload Refs, Revert and Update Template. Sectors and portals are kept
+// across it (GSC: they name the scene objects a reload replaces).
+void ESceneGroupTool::ReloadGroups(ObjectList& groups)
+{
+    if (groups.empty())
+        return;
+    string_path				temp_file_name_sector,temp_file_name_portal;
+    GetTempFileNameA			( FS.get_path(_temp_)->m_Path, "tmp_sector", 0, temp_file_name_sector );
+    Scene->SaveToolLTX		(OBJCLASS_SECTOR, temp_file_name_sector);
+
+    GetTempFileNameA			( FS.get_path(_temp_)->m_Path, "tmp_portal", 0, temp_file_name_portal );
+    Scene->SaveToolLTX		(OBJCLASS_PORTAL, temp_file_name_portal);
+
+    bool bModif	= false;
+    for (ObjectIt it=groups.begin(); it!=groups.end(); ++it)
+    {
+        CGroupObject* obj 	= smart_cast<CGroupObject*>(*it);
+        VERIFY				(obj);
+        if (obj->Revert())
+            bModif		= true;
+        else
+            ELog.Msg	(mtError,"Can't reload group: '%s'.",obj->GetName());
+    }
+    if(bModif)
+        Scene->UndoSave		();
+
+    Scene->LoadToolLTX		(OBJCLASS_SECTOR, temp_file_name_sector);
+    Scene->LoadToolLTX		(OBJCLASS_PORTAL, temp_file_name_portal);
+}
+
 void ESceneGroupTool::ReloadRefsSelectedObject()
 {
-    ObjectList lst 				= m_Objects;
-    int sel_cnt					= 0;
-    if (!lst.empty())
+    ObjectList lst;
+    int sel_cnt = 0, detached_cnt = 0;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
     {
-        string_path				temp_file_name_sector,temp_file_name_portal;
-        GetTempFileNameA			( FS.get_path(_temp_)->m_Path, "tmp_sector", 0, temp_file_name_sector );
-        Scene->SaveToolLTX		(OBJCLASS_SECTOR, temp_file_name_sector);
-
-        GetTempFileNameA			( FS.get_path(_temp_)->m_Path, "tmp_portal", 0, temp_file_name_portal );
-        Scene->SaveToolLTX		(OBJCLASS_PORTAL, temp_file_name_portal);
-
-   		bool bModif	= false;
-        for (ObjectIt it=lst.begin(); it!=lst.end(); ++it)
-		{
-        	if ((*it)->Selected())
-            {
-			    sel_cnt++;
-            	CGroupObject* obj 	= smart_cast<CGroupObject*>(*it); 
-                VERIFY				(obj);
-                if (obj->UpdateReference(true))
-                {
-                    bModif		= true;
-                }else
-                {
-                    ELog.Msg	(mtError,"Can't reload group: '%s'.",obj->GetName());
-                }
-            }
-        }
-	    if(bModif) 
-        	Scene->UndoSave		();
-
-		Scene->LoadToolLTX		(OBJCLASS_SECTOR, temp_file_name_sector);
-		Scene->LoadToolLTX		(OBJCLASS_PORTAL, temp_file_name_portal);
+        if (!(*it)->Selected())
+            continue;
+        sel_cnt++;
+        // Infernis: a detached group is an edited copy; Revert is what gives its edits up
+        if (smart_cast<CGroupObject*>(*it)->IsDetached())
+            detached_cnt++;
+        else
+            lst.push_back(*it);
     }
-    if (0==sel_cnt)	
+    ReloadGroups(lst);
+    if (detached_cnt)
+        ELog.Msg(mtInformation, "Reload Refs: %d detached group(s) skipped (Revert rebuilds them from their template).", detached_cnt);
+    if (0==sel_cnt)
     	ELog.Msg	(mtError,"Nothing selected.");
 }
 
+CGroupObject* ESceneGroupTool::SingleSelectedGroup(bool bMsg)
+{
+    CGroupObject* found = nullptr;
+    int cnt = 0;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
+        if ((*it)->Selected())
+        {
+            found = smart_cast<CGroupObject*>(*it);
+            cnt++;
+        }
+    if (cnt != 1)
+    {
+        if (bMsg)
+            ELog.DlgMsg(mtError, "Select 1 GroupObject.");
+        return nullptr;
+    }
+    return found;
+}
+
+void ESceneGroupTool::DetachSelected()
+{
+    int cnt = 0;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
+    {
+        CGroupObject* group = smart_cast<CGroupObject*>(*it);
+        if (group->Selected() && !group->IsDetached())
+        {
+            group->Detach();
+            cnt++;
+        }
+    }
+    if (cnt)
+    {
+        Scene->UndoSave();
+        ELog.Msg(mtInformation, "%d group(s) detached: their members can be edited in their own tools.", cnt);
+    }else
+        ELog.Msg(mtError, "No linked group selected.");
+}
+
+void ESceneGroupTool::RevertSelected(bool bConfirm)
+{
+    ObjectList lst;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
+        if ((*it)->Selected() && smart_cast<CGroupObject*>(*it)->HasReference())
+            lst.push_back(*it);
+    if (lst.empty())
+    {
+        ELog.Msg(mtError, "No group with a template selected.");
+        return;
+    }
+    if (bConfirm && mrYes != ELog.DlgMsg(mtConfirmation, mbYes | mbNo,
+            "Revert %d group(s) to their templates?\nThe changes made to their members are lost (Undo brings them back).", int(lst.size())))
+        return;
+    ReloadGroups(lst);
+}
+
+void ESceneGroupTool::AddSelectedToGroup()
+{
+    CGroupObject* group = SingleSelectedGroup(true);
+    if (!group)
+        return;
+    if (!group->IsDetached())
+    {
+        ELog.DlgMsg(mtError, "Group '%s' is linked to its template. Detach it first.", group->GetName());
+        return;
+    }
+    ObjectList lst;
+    Scene->GetQueryObjects(lst, OBJCLASS_DUMMY, 1, 1, 0);
+    int cnt = 0;
+    for (ObjectIt it=lst.begin(); it!=lst.end(); ++it)
+    {
+        CCustomObject* object = *it;
+        if (object->FClassID==OBJCLASS_GROUP || object->GetOwner() || !object->CanAttach())
+            continue; // (the group itself, and its own members when they are selected with it)
+        if (group->AppendToDetached(object))
+            cnt++;
+    }
+    if (cnt)
+    {
+        group->Select(true); // (attaching deselects; keep the group as the selection)
+        Scene->UndoSave();
+        ELog.Msg(mtInformation, "%d object(s) added to group '%s'.", cnt, group->GetName());
+    }else
+        ELog.Msg(mtError, "Nothing to add: select the group together with objects that are in no group.");
+}
+
+bool ESceneGroupTool::SaveSelectedAsTemplate(bool bNew, const char* ref_name)
+{
+    CGroupObject* group = SingleSelectedGroup(true);
+    if (!group)
+        return false;
+
+    const bool bAsked = !(ref_name && ref_name[0]);
+    xr_string ref;
+    if (!bAsked)
+        ref = ref_name;
+    else if (bNew)
+    {
+        xr_string fn = group->HasReference() ? group->RefName() : group->GetName();
+        if (!EFS.GetSaveName(_groups_, fn))
+            return false;
+        xr_string relative;
+        if (!ContentPathUnderAlias(fn, _groups_, relative))
+        {
+            ELog.DlgMsg(mtError, "A template has to be saved under the groups folder.");
+            return false;
+        }
+        ref = EFS.ChangeFileExt(relative, "");
+    }else
+    {
+        if (!group->HasReference())
+        {
+            ELog.DlgMsg(mtError, "Group '%s' has no template yet. Use Save As New.", group->GetName());
+            return false;
+        }
+        ref = group->RefName();
+    }
+
+    // The scene's other groups of that template: the linked ones take the new contents.
+    ObjectList others;
+    for (ObjectIt it=m_Objects.begin(); it!=m_Objects.end(); ++it)
+    {
+        CGroupObject* other = smart_cast<CGroupObject*>(*it);
+        if (other != group && !other->IsDetached() && other->RefCompare(ref.c_str()))
+            others.push_back(other);
+    }
+    if (!others.empty() && bAsked &&
+        mrYes != ELog.DlgMsg(mtConfirmation, mbYes | mbNo,
+            "Template '%s' is used by %d other linked group(s) in this scene.\nThey will be rebuilt from the new contents. Continue?",
+            ref.c_str(), int(others.size())))
+        return false;
+
+    if (!group->SaveAsTemplate(ref.c_str()))
+        return false;
+    ELog.Msg(mtInformation, "Group '%s' saved as template '%s'.", group->GetName(), ref.c_str());
+    if (others.empty())
+        Scene->UndoSave();
+    else
+        ReloadGroups(others); // (saves the undo step)
+    return true;
+}
 
 void ESceneGroupTool::SaveSelectedObject()
 {
@@ -282,7 +436,9 @@ void ESceneGroupTool::MakeThumbnail()
         u32 w=512,h=512;
         if (EDevice->MakeScreenshot	(pixels,w,h))
         {
-            xr_string tex_name		= ChangeFileExt(object->GetName(),".thm");
+            // Infernis: named after the template, where the content browser and the chooser look for it (IX-Ray:
+            // after the scene object, which matched only when both had the same name)
+            xr_string tex_name		= ChangeFileExt(object->RefName(),".thm");
             SStringVec lst;
 
             ObjectList 				grp_lst;

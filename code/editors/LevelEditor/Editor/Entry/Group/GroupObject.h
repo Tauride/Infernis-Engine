@@ -22,6 +22,10 @@ class CGroupObject: public CCustomObject
     // Infernis: an open group of an SoC scene (GSC's version 0x0011) names its members, which live in the parts
     // of their own tools; they are attached once the whole scene is loaded (ResolveOpenMembers).
     xr_vector<shared_str> m_OpenMemberNames;
+    // Infernis: the link of a group placed from a group file (a template, m_ReferenceName_). A linked group's members
+    // are the file's: not editable, and rebuilt from it by a reload. A detached group keeps the reference but is left
+    // alone by reloads, and its members can be edited, deleted and added to; Revert rebuilds it from the file.
+    bool			m_Detached = false;
 	void 			ReferenceChange		(PropValue* sender);
 	void   OnFreezeAllClick	(ButtonValue* sender, bool& bModif, bool& bSafe);
     void			ClearInternal			(ObjectsInGroup& v);
@@ -38,6 +42,15 @@ public:
     u32				GetObjects		(ObjectList& lst);
     IC int			ObjectInGroupCount(){return m_ObjectsInGroup.size();}
     bool			HasOpenMembers	() const {return !m_OpenMemberNames.empty();}
+
+    // Infernis: the template link (see m_Detached)
+    bool			HasReference	() const {return m_ReferenceName_.size()!=0;}
+    bool			IsDetached		() const {return m_Detached;}
+    void			Detach			();
+    bool			Revert			(); // back to the template: members rebuilt from the file, transform kept
+    bool			AppendToDetached(CCustomObject* object); // a detached group takes one more member
+    // Writes the group as the template file of ref_name (under $groups$, no extension) and links the group to it.
+    bool			SaveAsTemplate	(const char* ref_name);
     u32				ResolveOpenMembers();
 
     bool			SetReference	(const char* nm);

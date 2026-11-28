@@ -35,6 +35,27 @@ void UIGroupTool::Draw()
 			XRay::ImGui::EndExpand();
 		}
 
+		// Infernis: templates (group files) and the link of the groups placed from them
+		ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
+		if (XRay::ImGui::BeginExpand("Template"))
+		{
+			float SizeX = (ImGui::GetContentRegionAvail().x - ItemSpacingX) / 2;
+			if (XRay::ImGui::Button("Detach", { SizeX, 0 })) { ParentTools->DetachSelected(); Tools->UpdateProperties(true); }
+			ImGui::SameLine(0, ItemSpacingX);
+			if (XRay::ImGui::Button("Revert", { SizeX, 0 })) { ParentTools->RevertSelected(); Tools->UpdateProperties(true); }
+			if (XRay::ImGui::Button("Save As New ...", { SizeX, 0 })) { ParentTools->SaveSelectedAsTemplate(true); Tools->UpdateProperties(true); }
+			ImGui::SameLine(0, ItemSpacingX);
+			if (XRay::ImGui::Button("Update Template", { SizeX, 0 })) { ParentTools->SaveSelectedAsTemplate(false); Tools->UpdateProperties(true); }
+			if (XRay::ImGui::Button("Add Selected To Group", { -0.01f, 0 })) { ParentTools->AddSelectedToGroup(); Tools->UpdateProperties(true); }
+
+			CGroupObject* Group = ParentTools->SingleSelectedGroup(false);
+			xr_string State = "no single group selected";
+			if (Group)
+				State = !Group->HasReference() ? "no template" : xr_string(Group->IsDetached() ? "detached from " : "linked to ") + Group->RefName();
+			XRay::ImGui::TextFramed("Link: %s", { -0.01, 0 }, { 0, 0.5f}, true, State.c_str());
+			XRay::ImGui::EndExpand();
+		}
+
 		ImGui::SetNextItemOpen(true, ImGuiCond_FirstUseEver);
 		if (XRay::ImGui::BeginExpand("Current Object"))
 		{

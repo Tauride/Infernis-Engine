@@ -16,6 +16,7 @@
 #define GROUPOBJ_CHUNK_FLAGS	     	0x0003
 #define GROUPOBJ_CHUNK_REFERENCE	  	0x0004
 #define GROUPOBJ_CHUNK_OPEN_OBJECT_LIST	0x0005
+#define GROUPOBJ_CHUNK_DETACHED			0x0006 // Infernis: u8, the template link (m_Detached); absent: linked
 
 CGroupObject::CGroupObject(LPVOID data, const char* name):CCustomObject(data,name)
 {
@@ -166,6 +167,7 @@ bool CGroupObject::LoadLTX(CInifile& ini, const char* sect_name)
 	VERIFY(m_ObjectsInGroup.size());
 
 	SetRefName(ini.r_string	(sect_name, "ref_name")) ;
+	m_Detached = ini.line_exist(sect_name, "detached") && ini.r_bool(sect_name, "detached");
 	if (!m_ReferenceName_.size())
 		ELog.Msg			(mtError,"ERROR: group '%s' - has empty reference. Corrupted file?", GetName());
 	
@@ -201,6 +203,8 @@ void CGroupObject::SaveLTX(CInifile& ini, const char* sect_name)
 		(*it)->m_CO_Flags.set(CCustomObject::flObjectInGroup, true);
 
 	ini.w_string		(sect_name, "ref_name", m_ReferenceName_.c_str());
+	if (m_Detached) // (only when set: scenes without detached groups stay as other editors write them)
+		ini.w_bool		(sect_name, "detached", true);
 }
 
 bool CGroupObject::LoadStream(IReader& F)
@@ -245,7 +249,8 @@ bool CGroupObject::LoadStream(IReader& F)
 		F.r_stringZ	(rn);
 		SetRefName(rn.c_str());
 	 }
-	 
+	m_Detached = F.find_chunk(GROUPOBJ_CHUNK_DETACHED) && F.r_u8();
+
 	if(version<0x0012)
 	{
 		for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); it!=m_ObjectsInGroup.end(); ++it)
@@ -303,6 +308,82 @@ void CGroupObject::SaveStream(IWriter& F)
 	F.open_chunk	(GROUPOBJ_CHUNK_REFERENCE);
 	F.w_stringZ		(m_ReferenceName_);
 	F.close_chunk	();
+
+	if (m_Detached)
+	{
+		F.open_chunk	(GROUPOBJ_CHUNK_DETACHED);
+		F.w_u8			(1);
+		F.close_chunk	();
+	}
+}
+
+// Infernis: the template link (GroupObject.h, m_Detached)
+void CGroupObject::Detach()
+{
+	m_Detached = true;
+	for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); it!=m_ObjectsInGroup.end(); ++it)
+		it->pObject->m_CO_Flags.set(flObjectInGroupUnique, true); // editable in its own tool
+}
+
+bool CGroupObject::Revert()
+{
+	if (!HasReference())
+	{
+		ELog.Msg(mtError, "Group '%s' has no template to revert to.", GetName());
+		return false;
+	}
+	string_path fn;
+	FS.update_path(fn, _groups_, EFS.ChangeFileExt(m_ReferenceName_.c_str(), ".group").c_str());
+	if (!FS.exist(fn)) // (before the members are thrown away)
+	{
+		ELog.Msg(mtError, "Group '%s': no template file '%s'.", GetName(), fn);
+		return false;
+	}
+	return UpdateReference(true); // (a forced reload replaces every member, and links the group)
+}
+
+bool CGroupObject::AppendToDetached(CCustomObject* object)
+{
+	if (!m_Detached || !object || object==this || object->GetOwner() || !LL_AppendObject(object))
+		return false;
+	object->m_CO_Flags.set(flObjectInGroupUnique, true);
+	return true;
+}
+
+bool CGroupObject::SaveAsTemplate(const char* ref_name)
+{
+	if (!ref_name || !ref_name[0] || m_ObjectsInGroup.empty())
+		return false;
+	string_path fn;
+	FS.update_path(fn, _groups_, EFS.ChangeFileExt(ref_name, ".group").c_str());
+
+	// The file holds a linked group whose members are not editable on their own: what a reload gives.
+	const shared_str old_ref = m_ReferenceName_;
+	const bool old_detached = m_Detached;
+	xr_vector<bool> old_unique;
+	for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); it!=m_ObjectsInGroup.end(); ++it)
+	{
+		old_unique.push_back(!!it->pObject->m_CO_Flags.test(flObjectInGroupUnique));
+		it->pObject->m_CO_Flags.set(flObjectInGroupUnique, false);
+	}
+	SetRefName(ref_name);
+	m_Detached = false;
+
+	IWriter* W = FS.w_open(fn);
+	if (W)
+	{
+		SaveStream(*W);
+		FS.w_close(W);
+		return true; // linked to the new file, whose members are this group's as they are
+	}
+
+	SetRefName(old_ref.c_str());
+	m_Detached = old_detached;
+	u32 k = 0;
+	for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); it!=m_ObjectsInGroup.end(); ++it, ++k)
+		it->pObject->m_CO_Flags.set(flObjectInGroupUnique, old_unique[k]);
+	ELog.DlgMsg(mtError, "Can't write file [%s]", fn);
+	return false;
 }
 
 
@@ -368,6 +449,8 @@ bool CGroupObject::UpdateReference(bool bForceReload)
 		FS.r_close			(R);
 	
 		SetRefName(old_refs.c_str());
+		if (bres)
+			m_Detached		= false; // Infernis: rebuilt from the file, so linked (whatever the file itself says)
 		NumSetPosition		(old_pos);
 		NumSetRotation		(old_rot);
 		NumSetScale			(old_sc);
@@ -419,6 +502,9 @@ void CGroupObject::FillProp(const char* pref, PropItemVec& items)
 	PropValue* V		= PHelper().CreateChoose	(items,PrepareKey(pref,"Reference"),&m_ReferenceName_, smGroup); 
 	V->OnChangeEvent.bind(this,&CGroupObject::ReferenceChange);
 
+	if (HasReference()) // Infernis (Detach, Revert and the rest are in the Group tool's Template commands)
+		PHelper().CreateCaption	(items,PrepareKey(pref,"Template link"), m_Detached ? "detached" : "linked");
+
 	ButtonValue* B;
 	B=PHelper().CreateButton	(items,PrepareKey(pref,"FreezeObjects"), 	"Unique,Reference",0);
 	B->OnBtnClickEvent.bind		(this,&CGroupObject::OnFreezeAllClick);
@@ -459,6 +545,8 @@ void CGroupObject::OnShowHint(AStringVec& dest)
 {
 	inherited::OnShowHint(dest);
 	dest.push_back(xr_string("Reference: ")+m_ReferenceName_.c_str());
+	if (HasReference())
+		dest.push_back(m_Detached ? "Link: detached (edited copy)" : "Link: linked");
 	dest.push_back(xr_string("-------"));
 	for (ObjectsInGroup::iterator it=m_ObjectsInGroup.begin(); it!=m_ObjectsInGroup.end(); ++it)
 		dest.push_back(it->pObject->GetName());

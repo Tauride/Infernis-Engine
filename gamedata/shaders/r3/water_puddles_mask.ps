@@ -139,20 +139,25 @@ float4 main (vf I) : SV_Target
 	float3	Nw		= normalize (mul ((float3x3)m_wetmask_v2w, gbd.N));
 	float	facesUp	= saturate ((Nw.y - 0.88f) / 0.04f);
 
-	// The film spreads from where the mask is strongest; a little noise breaks its edge up.
+	// The water spreads from where the mask is strongest. Its border is wide and soft: the ground is first damp
+	// (darker), and only further in does it stand as a film that reflects. Noise breaks the border up, and the
+	// rate fading out towards the edge of a painted spot takes the wetness down with it.
 	float3	n0		= s_nmap.Sample (smp_base, Pw.xz * 0.13f).xyz;
 	float3	n1		= s_nmap.Sample (smp_base, Pw.zx * 0.31f + 0.37f).xyz;
 	float	local	= local_wetness (wetmask_params.x, rate);
-	float	film	= saturate ((local - n0.x * 0.35f) / 0.15f);
+	float	spread	= saturate ((local - n0.x * 0.30f) / 0.70f);
+	float	film	= spread * spread * (3.0f - 2.0f * spread) * smoothstep (0.0f, 0.6f, rate);
 	float	distFade= 1.0f - smoothstep (120.0f, 150.0f, Pv.z);
 	float	wet		= film * onGround * facesUp * distFade;
 	clip (wet - 0.004f);
+	// damp: all of the wet ground; standing water: its inner part
+	float	standing= smoothstep (0.35f, 0.95f, wet);
 
 	// What lies under the surface: the ground itself, darker for being wet, or the mud of the level
 	float3	scene	= s_image.SampleLevel (smp_nofilter, I.tc, 0).rgb;
 	float	light	= dot (scene, float3 (0.299f, 0.587f, 0.114f));
 	float3	mud		= wetmask_mud.rgb * (0.35f + 1.3f * light);
-	float3	body	= lerp (scene * 0.72f, mud, mask.b);
+	float3	body	= lerp (scene * 0.72f, mud, mask.b * standing);
 
 	// Still water: it faces up, with a slight ripple
 	float3	Navg	= n0 + n1 - 1;
@@ -178,7 +183,7 @@ float4 main (vf I) : SV_Target
 	// A mirror at a glancing angle, the ground when looking down; the reflectivity of the mask scales the mirror.
 	float	cosv	= saturate (dot (-v2point, Nfilm));
 	float	fresnel	= 0.04f + 0.96f * pow (1.0f - cosv, 5);
-	float3	final	= lerp (body, reflection, saturate (fresnel * mask.r * 1.5f));
+	float3	final	= lerp (body, reflection, saturate (fresnel * mask.r * 1.5f) * standing);
 
 	// The frame under the film is fogged already; the film goes with the distance.
 	float	fog		= saturate (calc_fogging (float4 (Pw, 1)));

@@ -31,7 +31,7 @@ void CLevelWetMask::Load()
 	do
 	{
 		SWetMaskHeader Read = {};
-		if (!File->find_chunk(WETMASK_CHUNK_HEADER) || File->elapsed() < int(sizeof(Read)))
+		if (File->find_chunk(WETMASK_CHUNK_HEADER) < sizeof(Read))
 		{
 			Msg("! level.wetmask: no header, the file is ignored");
 			break;

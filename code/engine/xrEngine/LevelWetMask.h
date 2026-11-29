@@ -8,7 +8,8 @@ class ENGINE_API CLevelWetMask
 public:
 	void Load();
 	void Clear();
-	// The channels are large and only the renderer's texture needs them: it gives them up once it has that.
+	// The channels are large and only the renderer's texture needs them: it gives them up once it has that,
+	// and calls Load again if it has to make the texture anew.
 	void ReleasePixels();
 
 	bool Valid() const { return Header.width > 0 && Header.height > 0; }

@@ -5,18 +5,19 @@
 #include "../xrEngine/Environment.h"
 
 // The wet mask (IGame_Level::WetMask, from level.wetmask): ground that turns into a thin film of water as the
-// level gets wet. No geometry: one full-screen pass in the forward phase, before the rain puddles' quads. For
-// every pixel it finds the point of the level under it, reads the mask there, and blends wet ground over the
-// frame: darker or muddy, with the sky and the screen reflected in it the way the rain puddles reflect them.
+// level gets wet. No geometry: one full-screen pass at the start of the forward phase, before the level's forward
+// geometry (water, glass), which is then drawn over it with the depth test. For every pixel it finds the point
+// of the level under it, reads the mask there, and blends wet ground over the frame: darker or muddy, with the
+// sky and the screen reflected in it the way the rain puddles reflect them.
+// A rain puddle standing on marked ground is drawn over the film; where its water is shallow and clear, the film
+// shows through it.
 
 bool CRender::WetMaskEnabled() const { return !!ps_r2_ls_flags_ext.test(R4FLAGEXT_WET_MASK); }
 
-// The frame as it is now, for what the rain puddles and the wet ground reflect and show through: the forward
-// pass draws into the frame, so they read a copy. Made once a frame, by whichever of the two comes first.
+// The frame as it is now, for what the rain puddles and the wet ground reflect: the forward pass draws into the
+// frame, so they read a copy. Each of the two makes its own, on every view that is drawn (a frame can hold more
+// than one: the scope lens).
 void CRenderTarget::puddles_copy_frame() {
-    if (m_puddles_copy_frame == Device.dwFrame)
-        return;
-    m_puddles_copy_frame = Device.dwFrame;
     if (RImplementation.o.dx10_msaa)
         HW.pContext->ResolveSubresource(rt_PuddlesImage->pTexture->surface_get(), 0,
                                         rt_Generic_0_r->pTexture->surface_get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
@@ -39,10 +40,13 @@ void CRenderTarget::wetmask_create() {
     wetmask_destroy();
     if (!g_pGameLevel || !g_pGameLevel->WetMask.Valid())
         return;
-    const CLevelWetMask& Mask = g_pGameLevel->WetMask;
-    const SWetMaskHeader& Header = Mask.GetHeader();
-    if (Mask.GetPixels().empty() || Mask.GetHeights().empty())
+    CLevelWetMask& Mask = g_pGameLevel->WetMask;
+    // (a render target made while the level is up, after a device reset: the pixels were given up, read again)
+    if (Mask.GetPixels().empty())
+        Mask.Load();
+    if (!Mask.Valid() || Mask.GetPixels().empty() || Mask.GetHeights().empty())
         return;
+    const SWetMaskHeader& Header = Mask.GetHeader();
 
     // reflectivity, rate, muddiness; three bytes a pixel in the file, four in the texture
     xr_vector<u8> Texels(size_t(Header.width) * Header.height * 4);
@@ -90,6 +94,8 @@ void CRenderTarget::wetmask_create() {
     t_wetmask->surface_set(t_wetmask_surf);
     t_wetmask_height->surface_set(t_wetmask_height_surf);
     m_wetmask_ready = true;
+    // the textures have them now: tens of megabytes for a level's mask
+    Mask.ReleasePixels();
 }
 
 void CRenderTarget::phase_wetmask() {

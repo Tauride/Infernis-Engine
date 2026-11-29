@@ -82,7 +82,6 @@ public:
         rt_Generic_1; // 32bit		(r,g,b,a)				// post-process,
                       // intermidiate results, etc.
     ref_rt rt_PuddlesImage; // the frame before the rain puddles are drawn, for their reflections
-    u32 m_puddles_copy_frame = u32(-1); // the frame that copy was made on (puddles_copy_frame)
     ref_rt rt_ScopeLens; // separate world view copied before drawing the main HUD
     STextureList m_scopeLensEmptyTextures; // destroyed with the target, before the resource manager
     void CaptureScopeLens();

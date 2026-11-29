@@ -38,8 +38,6 @@ void CRenderTarget::phase_puddles() {
         return;
 
     // Their reflections read the frame as it is now: the forward pass draws into it, so they get a copy.
-    // (The wet ground, drawn just before, may have made the copy already: the puddles then reflect the frame
-    // without it, which is also what shows through their water.)
     const bool Reflections = !!ps_r2_ls_flags_ext.test(R4FLAGEXT_PUDDLES_SSR);
     if (Reflections)
         puddles_copy_frame();

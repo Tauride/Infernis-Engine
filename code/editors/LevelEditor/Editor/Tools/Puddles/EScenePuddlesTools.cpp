@@ -240,8 +240,8 @@ void EScenePuddlesTool::OnWetMaskButtonClick(ButtonValue* sender, bool& bDataMod
 		// what a build does before it writes level.wetmask: painted ground too steep for the game turns red
 		if (m_WetMask.HasMask())
 		{
-			const u32 Steep = m_WetMask.BakeHeights();
-			ELog.DlgMsg		(mtInformation, Steep ? "Wet mask: %u painted cell(s) are too steep and stay dry in the game. They are marked red." : "Wet mask: no painted ground is too steep.", Steep);
+			const u32 Dry = m_WetMask.BakeHeights();
+			ELog.DlgMsg		(mtInformation, Dry ? "Wet mask: %u painted cell(s) stay dry in the game: too steep, or with no ground under them. They are marked red until the mask is painted on again." : "Wet mask: all painted ground is flat enough and has ground under it.", Dry);
 			UI->RedrawScene	();
 		}
 		break;

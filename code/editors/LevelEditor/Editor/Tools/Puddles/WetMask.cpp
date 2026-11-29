@@ -1,6 +1,6 @@
 #include "stdafx.h"
 #include "WetMask.h"
-#include "WetMaskFormat.h"
+#include "xrEngine/WetMaskFormat.h"
 
 namespace
 {
@@ -214,6 +214,8 @@ CWetMask::CWetMask()
     m_HeightHeight = 0;
     m_HeightMin = 0.f;
     m_HeightMax = 0.f;
+    m_BakePainted = 0;
+    m_BakeGrounded = 0;
     m_PreviewFactor = 1;
     m_StrokeActive = false;
     m_StrokeChannel = 0;
@@ -430,6 +432,7 @@ void CWetMask::Remove()
 
 void CWetMask::Refresh()
 {
+    ClearBake(); // its red marks were for the terrain as it was
     m_PreviewDirty = true;
     m_MeshDirty = true;
 }
@@ -540,8 +543,8 @@ void CWetMask::BuildPreviewPixels(u32 px0, u32 py0, u32 px1, u32 py1)
                 a = u32(float(reflect) * local[rate] + 0.5f);
                 break;
             }
-            // after a bake: painted ground the game will leave dry, because it is too steep
-            if (rate && SteepAt(x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2))
+            // after a bake: painted ground the game will leave dry (too steep, or nothing under it)
+            if (rate && DryAt(x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2))
             {
                 r = 255;
                 g = 40;
@@ -717,6 +720,12 @@ bool CWetMask::StrokeEnd()
     m_UndoStrokes.push_back(std::move(stroke));
     m_StrokeSerial++;
     m_FileDirty = true;
+    if (!m_Steep.empty())
+    {
+        // the red marks were made for the mask as it was: they go until the next bake
+        ClearBake();
+        m_PreviewDirty = true;
+    }
 
     // the oldest strokes go once the list is long or heavy; the scene's own undo depth is far below the limit
     size_t pixels = 0;
@@ -835,9 +844,12 @@ void CWetMask::ClearBake()
     m_HeightHeight = 0;
     m_HeightMin = 0.f;
     m_HeightMax = 0.f;
+    m_BakePainted = 0;
+    m_BakeGrounded = 0;
 }
 
-bool CWetMask::SteepAt(u32 x, u32 y) const
+// Painted ground the game will leave dry: too steep, or with no ground under it.
+bool CWetMask::DryAt(u32 x, u32 y) const
 {
     if (m_Steep.empty())
         return false;
@@ -891,7 +903,7 @@ u32 CWetMask::BakeHeights()
     const float cell_x_size = size_x / float(m_HeightWidth), cell_z_size = size_z / float(m_HeightHeight);
     Fvector down;
     down.set(0.f, -1.f, 0.f);
-    u32 traced_count = 0, missed = 0;
+    u32 traced_count = 0;
     for (u32 y = 0; y < m_HeightHeight; y++)
         for (u32 x = 0; x < m_HeightWidth; x++)
         {
@@ -913,10 +925,7 @@ u32 CWetMask::BakeHeights()
                 }
             }
             if (!hit)
-            {
-                missed++;
                 continue;
-            }
             float t = (m_HeightMax - distance - m_HeightMin) / (m_HeightMax - m_HeightMin);
             clamp(t, 0.f, 1.f);
             m_Heights[cell] = u16(iFloor(t * 65534.f + 0.5f));
@@ -924,23 +933,42 @@ u32 CWetMask::BakeHeights()
 
     // steep: the rise between a cell and its neighbours, against the run between their centres
     const float height_scale = (m_HeightMax - m_HeightMin) / 65534.f;
-    u32 steep = 0;
+    u32 steep = 0, no_ground = 0;
     for (u32 y = 0; y < m_HeightHeight; y++)
         for (u32 x = 0; x < m_HeightWidth; x++)
         {
             const size_t cell = size_t(y) * m_HeightWidth + x;
-            if (!wanted[cell] || m_Heights[cell] == WETMASK_HEIGHT_NONE)
+            if (!wanted[cell])
                 continue;
-            auto rise = [&](u32 ax, u32 ay, u32 bx, u32 by, float run) {
-                const u16 a = m_Heights[size_t(ay) * m_HeightWidth + ax], b = m_Heights[size_t(by) * m_HeightWidth + bx];
-                if (a == WETMASK_HEIGHT_NONE || b == WETMASK_HEIGHT_NONE)
-                    return 0.f;
-                return (float(b) - float(a)) * height_scale / run;
+            m_BakePainted++;
+            if (m_Heights[cell] == WETMASK_HEIGHT_NONE)
+            {
+                m_Steep[cell] = 2; // painted, with nothing under it
+                no_ground++;
+                continue;
+            }
+            // The slope along one axis: across both neighbours, or from the cell to the one neighbour that has a
+            // height (the edge of the terrain, or of the traced cells).
+            auto slope = [&](int step_x, int step_y, float cell_size) {
+                const int ax = int(x) - step_x, ay = int(y) - step_y, bx = int(x) + step_x, by = int(y) + step_y;
+                auto height_at = [&](int cx, int cy, u16& value) {
+                    if (cx < 0 || cy < 0 || cx >= int(m_HeightWidth) || cy >= int(m_HeightHeight))
+                        return false;
+                    value = m_Heights[size_t(cy) * m_HeightWidth + cx];
+                    return value != WETMASK_HEIGHT_NONE;
+                };
+                u16 before = 0, after = 0;
+                const bool has_before = height_at(ax, ay, before), has_after = height_at(bx, by, after);
+                const float here = float(m_Heights[cell]);
+                if (has_before && has_after)
+                    return (float(after) - float(before)) * height_scale / (2.f * cell_size);
+                if (has_after)
+                    return (float(after) - here) * height_scale / cell_size;
+                if (has_before)
+                    return (here - float(before)) * height_scale / cell_size;
+                return 0.f;
             };
-            const u32 xl = x ? x - 1 : x, xr = std::min(m_HeightWidth - 1, x + 1);
-            const u32 yu = y ? y - 1 : y, yd = std::min(m_HeightHeight - 1, y + 1);
-            const float slope_x = xr > xl ? rise(xl, y, xr, y, float(xr - xl) * cell_x_size) : 0.f;
-            const float slope_z = yd > yu ? rise(x, yu, x, yd, float(yd - yu) * cell_z_size) : 0.f;
+            const float slope_x = slope(1, 0, cell_x_size), slope_z = slope(0, 1, cell_z_size);
             if (slope_x * slope_x + slope_z * slope_z > SteepSlope * SteepSlope)
             {
                 m_Steep[cell] = 1;
@@ -949,9 +977,10 @@ u32 CWetMask::BakeHeights()
         }
 
     m_PreviewDirty = true;
-    ELog.Msg(mtInformation, "Wet mask: heights baked for %u cell(s) of %u x %u in %.1f s; %u without ground, %u too steep for the game.",
-             traced_count, m_HeightWidth, m_HeightHeight, timer.GetElapsed_sec(), missed, steep);
-    return steep;
+    m_BakeGrounded = m_BakePainted - no_ground;
+    ELog.Msg(mtInformation, "Wet mask: heights baked for %u cell(s) of %u x %u in %.1f s. Of %u painted cell(s), %u have no ground under them and %u are too steep for the game.",
+             traced_count, m_HeightWidth, m_HeightHeight, timer.GetElapsed_sec(), m_BakePainted, no_ground, steep);
+    return steep + no_ground;
 }
 
 bool CWetMask::Export(const char* file_name)
@@ -959,6 +988,16 @@ bool CWetMask::Export(const char* file_name)
     if (!HasMask())
         return false;
     BakeHeights();
+    if (m_BakePainted && !m_BakeGrounded)
+    {
+        // every height would be 'none' and the game would wet nothing: the mask's objects are gone or renamed
+        xr_string names;
+        for (const shared_str& name : m_ObjectNames)
+            names.append(names.empty() ? "" : ", ").append(name.c_str());
+        ELog.DlgMsg(mtError, "Wet mask: no ground was found under the painted pixels. The mask lies on '%s': check that the object is in the scene under that name.",
+                    names.c_str());
+        return false;
+    }
 
     SWetMaskHeader header = {};
     header.version = WETMASK_VERSION;

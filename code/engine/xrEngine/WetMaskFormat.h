@@ -13,8 +13,8 @@
 //                          height_min). WETMASK_HEIGHT_NONE where nothing is painted or there is no ground; the
 //                          game wets a surface only near this height.
 //
-// How wet a spot is at the level's wetness: CWetMask::LocalWetness in the editor; the game's shader uses the same
-// curve.
+// How wet a spot is at the level's wetness: CWetMask::LocalWetness in the editor
+// (code/editors/LevelEditor/Editor/Tools/Puddles/WetMask.h); the game's shader uses the same curve.
 
 constexpr u32 WETMASK_VERSION = 1;
 constexpr u32 WETMASK_CHUNK_HEADER = 1;

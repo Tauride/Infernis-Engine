@@ -1,6 +1,18 @@
 #include "stdafx.h"
 #include "../../Editor/Tools/Puddles/EScenePuddlesTools.h"
 
+// The lists show rate first, as the base channel; the mask keeps its channels in colour order.
+static const u32 ChannelByRow[3] = { 1, 0, 2 };         // rate, reflectivity, muddiness
+static const int RowByChannel[3] = { 1, 0, 2 };
+static const u32 ShowByRow[4] = { CWetMask::shRate, CWetMask::shReflectivity, CWetMask::shMuddiness, CWetMask::shResult };
+static int RowByShow(u32 Show)
+{
+	for (int i = 0; i < 4; i++)
+		if (ShowByRow[i] == Show)
+			return i;
+	return 3;
+}
+
 void UIPuddlesTool::Draw()
 {
 	if (XRay::ImGui::BeginDarkChild("ObjectToolsBorder", { 0, 0 }, ImGuiChildFlags_AutoResizeY))
@@ -26,25 +38,26 @@ void UIPuddlesTool::Draw()
 					Mask.m_Show = ParentTools->m_BrushChannel;
 					PreviewChanged = true;
 				}
-				int Channel = int(ParentTools->m_BrushChannel);
-				if (ImGui::Combo("Channel", &Channel, "Reflectivity\0Rate\0Muddiness\0"))
+				int Channel = RowByChannel[ParentTools->m_BrushChannel < 3 ? ParentTools->m_BrushChannel : 1];
+				if (ImGui::Combo("Channel", &Channel, "Rate\0Reflectivity\0Muddiness\0"))
 				{
-					ParentTools->m_BrushChannel = u32(Channel);
-					Mask.m_Show = u32(Channel);
+					ParentTools->m_BrushChannel = ChannelByRow[Channel];
+					Mask.m_Show = ParentTools->m_BrushChannel;
 					PreviewChanged = true;
 				}
 				ImGui::SliderFloat("Radius (m)", &ParentTools->m_BrushRadius, 0.25f, 30.f, "%.2f");
 				ImGui::SliderFloat("Hardness", &ParentTools->m_BrushHardness, 0.f, 1.f, "%.2f");
 				ImGui::SliderFloat("Value", &ParentTools->m_BrushValue, 0.f, 1.f, "%.2f");
 				ImGui::TextDisabled("Select action: drag paints, Ctrl+drag erases.");
+				ImGui::TextWrapped("Rate is the base: reflectivity and muddiness show only where rate is painted.");
 
 				XRay::ImGui::Separator();
 
 				// the preview (the same settings as in World Properties)
-				int Show = int(Mask.m_Show);
-				if (ImGui::Combo("Show", &Show, "Reflectivity\0Rate\0Muddiness\0Result\0"))
+				int Show = RowByShow(Mask.m_Show);
+				if (ImGui::Combo("Show", &Show, "Rate\0Reflectivity\0Muddiness\0Result\0"))
 				{
-					Mask.m_Show = u32(Show);
+					Mask.m_Show = ShowByRow[Show];
 					PreviewChanged = true;
 				}
 				if (ImGui::SliderFloat("Preview wetness", &Mask.m_PreviewWetness, 0.f, 1.f, "%.2f"))

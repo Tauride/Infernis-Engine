@@ -4,8 +4,9 @@
 #include <unordered_map>
 
 // Infernis: the wet mask of a level. One image stretched over the terrain from above, three channels per pixel:
+//   green - rate, the base channel: whether the spot gets wet at all (0 = never), and how early in the rain
+//           (and how late it dries). The other two channels count only where the rate is above zero.
 //   red   - reflectivity: how mirror-like the spot is when fully wet
-//   green - rate: how early the spot gets wet in rain (and how late it dries)
 //   blue  - muddiness: clear film over the ground (0) or opaque mud (255)
 // The mask is kept with the scene as wet_mask.tga next to puddles.part; puddles.part holds its box and settings.
 // The preview is the mask as a tint, projected onto the mask's objects the way the details tool shows its base
@@ -27,11 +28,14 @@ public:
     };
 
     // How wet a spot is (0..1) at the level's wetness, by its rate channel (0..1). The game's shader is to use
-    // the same curve: rate 0 follows the level's wetness, rate 1 is wet at a twentieth of it.
+    // the same curve. A spot starts to get wet once the level's wetness passes 1 - rate, and is fully wet a
+    // quarter of the scale later: rate 1 is wet from the first rain, rate 0.5 from half way, rate 0 never.
+    // Rates under a quarter do not reach full wetness.
     static float LocalWetness(float wetness, float rate)
     {
-        const float span = 1.f - 0.95f * rate;
-        const float value = wetness / span;
+        if (rate <= 0.f)
+            return 0.f;
+        const float value = (wetness - (1.f - rate)) / 0.25f;
         return value < 0.f ? 0.f : (value > 1.f ? 1.f : value);
     }
 

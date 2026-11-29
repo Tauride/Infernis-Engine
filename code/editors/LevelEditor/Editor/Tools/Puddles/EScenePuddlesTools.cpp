@@ -71,7 +71,7 @@ EScenePuddlesTool::EScenePuddlesTool() :
 	ESceneCustomOTool(OBJCLASS_PUDDLES)
 {
 	m_PaintMode = false;
-	m_BrushChannel = 0;
+	m_BrushChannel = 1; // rate, the base channel: nothing else shows before it is painted
 	m_BrushRadius = 2.f;
 	m_BrushHardness = 0.5f;
 	m_BrushValue = 1.f;
@@ -252,8 +252,8 @@ void EScenePuddlesTool::OnWetMaskPreviewChange(PropValue* sender)
 }
 
 static xr_token wet_mask_show_token[] = {
-	{"Reflectivity",	CWetMask::shReflectivity},
 	{"Rate",			CWetMask::shRate},
+	{"Reflectivity",	CWetMask::shReflectivity},
 	{"Muddiness",		CWetMask::shMuddiness},
 	{"Result",			CWetMask::shResult},
 	{0,					0}

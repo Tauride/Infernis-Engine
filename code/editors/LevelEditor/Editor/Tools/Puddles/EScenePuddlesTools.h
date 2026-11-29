@@ -56,7 +56,7 @@ public:
 
 	// Infernis: the wet mask's brush (the panel sets it, the Select action paints with it)
 	bool				m_PaintMode;
-	u32					m_BrushChannel;		// 0 reflectivity, 1 rate, 2 muddiness
+	u32					m_BrushChannel;		// as in the mask: 0 reflectivity, 1 rate (the base), 2 muddiness
 	float				m_BrushRadius;		// metres
 	float				m_BrushHardness;	// 0 soft .. 1 hard edge
 	float				m_BrushValue;		// what the brush paints towards, 0..1

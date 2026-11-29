@@ -521,9 +521,10 @@ void CWetMask::BuildPreviewPixels(u32 px0, u32 py0, u32 px1, u32 py1)
             u32 r, g, b, a;
             switch (m_Show)
             {
-            case shReflectivity: r = 40; g = 110; b = 255; a = reflect; break;
+            // rate is the base: reflectivity and muddiness are shown only where the spot can get wet
+            case shReflectivity: r = 40; g = 110; b = 255; a = rate ? reflect : 0; break;
             case shRate: r = 60; g = 220; b = 90; a = rate; break;
-            case shMuddiness: r = mud_r; g = mud_g; b = mud_b; a = mud; break;
+            case shMuddiness: r = mud_r; g = mud_g; b = mud_b; a = rate ? mud : 0; break;
             default:
                 r = (40 * (255 - mud) + mud_r * mud) / 255;
                 g = (110 * (255 - mud) + mud_g * mud) / 255;

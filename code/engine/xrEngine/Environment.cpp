@@ -517,11 +517,17 @@ void CEnvironment::OnFrame() {
     float current_weight;
     lerp(current_weight);
 
-    // Ground wetness: full after about 40 seconds of the heaviest rain, dry about 80 seconds after it stops.
+    // Ground wetness, by game time, so sleeping or a faster clock wets and dries the ground too: full after 400
+    // game seconds of the heaviest rain, dry 800 after it stops (about 40 and 80 real seconds at the usual time
+    // factor of 10).
+    float wet_time = wetness_game_time < 0.f ? 0.f : fGameTime - wetness_game_time;
+    if (wet_time < 0.f)
+        wet_time += DAY_LENGTH;
+    wetness_game_time = fGameTime;
     if (CurrentEnv->rain_density > 0.f)
-        wetness_factor += CurrentEnv->rain_density * Device.fTimeDelta * 0.025f;
+        wetness_factor += CurrentEnv->rain_density * wet_time / 400.f;
     else
-        wetness_factor -= 0.0125f * Device.fTimeDelta;
+        wetness_factor -= wet_time / 800.f;
     clamp(wetness_factor, 0.f, 1.f);
 
     // The weather editor must always display the angles being edited. Outside

@@ -1,0 +1,134 @@
+// Rain puddles: shallow standing water with soft edges against the ground and screen-space reflections.
+// The reflection march is IX-Ray's ScreenSpaceLocalReflections (reflections.hlsli), on this renderer's G-buffer.
+#include "common.h"
+
+struct vf
+{
+	float2	tbase	: TEXCOORD0;
+	float2	tnorm0	: TEXCOORD1;
+	float2	tnorm1	: TEXCOORD2;
+	float3	v2point	: TEXCOORD3;
+	float4	c0		: COLOR0;
+	float	fog		: FOG;
+	float4	hpos	: SV_Position;
+};
+
+Texture2D	s_nmap;
+TextureCube	s_env0;
+TextureCube	s_env1;
+
+float3		water_intensity;
+float4		puddle_params;		// x: screen-space reflections on
+
+// View-space depth of the scene at a pixel; the sky has none and counts as far away.
+float scene_depth (float2 pixel)
+{
+#ifndef USE_MSAA
+	float z = s_position.SampleLevel (smp_nofilter, pixel / pos_decompression_params2.xy, 0).z;
+#else
+	float z = s_position.Load (int3 (pixel, 0), 0).z;
+#endif
+	return z < 0.01f ? 1000.f : z;
+}
+
+float3 view_point (float2 pixel, float z)
+{
+	return float3 (z * (pixel * pos_decompression_params.zw - pos_decompression_params.xy), z);
+}
+
+float2 view_pixel (float3 P)
+{
+	return (P.xy / P.z + pos_decompression_params.xy) / pos_decompression_params.zw;
+}
+
+// rgb: the reflected colour, a: how much of it to use
+float4 screen_reflection (float3 Point, float3 Reflect)
+{
+	float	Fade	= saturate (dot (Reflect, normalize (Point)) * 4.0f);
+	if (Fade < 0.001f)
+		return 0;
+
+	float2	Res		= pos_decompression_params2.xy;
+	float2	Pixel	= 0;
+	float3	HitPos	= Point;
+	float	L		= 0.025f;
+
+	[loop]
+	for (int i = 0; i < 15; i++)
+	{
+		float3	TestPos	= Point + Reflect * L;
+		if (TestPos.z < 0.01f)
+			return 0;
+		Pixel	= view_pixel (TestPos);
+		if (any (Pixel < 0.5f) || any (Pixel > Res - 0.5f))
+			return 0;
+		HitPos	= view_point (Pixel, scene_depth (Pixel));
+		L		= length (Point - HitPos);
+	}
+
+	// What was found must lie no nearer than the water (this also keeps the first-person weapon out)
+	// and near the reflected ray.
+	float	DeltaL	= length (HitPos) - length (Point);
+	Fade	*= step (-0.1f, DeltaL);
+	float3	ToHit	= HitPos - Point;
+	float	Off		= length (ToHit - Reflect * dot (ToHit, Reflect));
+	Fade	*= saturate (2.0f - Off / (0.05f * L + 0.05f));
+
+	// Fade out towards the screen border, where the image ends.
+	float2	UV		= Pixel / Res;
+	float2	Edge	= min (UV, 1.0f - UV);
+	Fade	*= saturate (min (Edge.x, Edge.y) / 0.125f);
+
+	return float4 (s_image.SampleLevel (smp_rtlinear, UV, 0).rgb, Fade);
+}
+
+float4 main (vf I) : SV_Target
+{
+	float4	base	= s_base.Sample (smp_base, I.tbase);
+	float3	n0		= s_nmap.Sample (smp_base, I.tnorm0);
+	float3	n1		= s_nmap.Sample (smp_base, I.tnorm1);
+	float3	Navg	= n0 + n1 - 1;
+
+	// The bump map's blue channel points up; a puddle is calmer than open water.
+	float3	Nw		= normalize (float3 (Navg.x * 0.35f, Navg.z, Navg.y * 0.35f));
+	float3	v2point	= normalize (I.v2point);
+	float3	vreflect= reflect (v2point, Nw);
+
+	// Sky reflection, as the level water has it
+	float3	skydir	= vreflect;
+			skydir.y= skydir.y * 2 - 1;
+	float3	env0	= s_env0.Sample (smp_rtlinear, skydir);
+	float3	env1	= s_env1.Sample (smp_rtlinear, skydir);
+	float3	env		= lerp (env0, env1, L_ambient.w);
+			env		*= env * 2;
+	float3	reflection = env * I.c0.rgb * 2;
+
+	// This pixel and the ground under it, in view space
+	float	waterZ	= I.hpos.w;
+	float3	Pv		= view_point (I.hpos.xy, waterZ);
+	float	waterDepth = scene_depth (I.hpos.xy) - waterZ;
+
+	if (puddle_params.x > 0.5f)
+	{
+		float4	sslr	= screen_reflection (Pv, normalize (mul ((float3x3)m_V, vreflect)));
+		reflection		= lerp (reflection, sslr.rgb, sslr.a);
+	}
+
+	// Fresnel: a mirror at a glancing angle, the muddy bottom when looking down
+	float	cosv	= saturate (dot (-v2point, Nw));
+	float	fresnel	= 0.06f + 0.94f * pow (1.0f - cosv, 5);
+
+	float3	body	= lerp (float3 (0.1f, 0.1f, 0.1f) * water_intensity.r, base.rgb, base.a) * I.c0.rgb * 2;
+	float	murk	= 1.0f - exp (-4.0f * max (waterDepth, 0.f));
+
+	float3	final	= lerp (body, reflection, fresnel);
+	float	alpha	= lerp (murk, 1.0f, fresnel);
+
+	// The water thins out to nothing where it meets the ground.
+	alpha	*= saturate (waterDepth * 25.0f);
+
+	final	= lerp (fog_color, final, I.fog);
+	alpha	*= I.fog * I.fog;
+
+	return float4 (final, alpha);
+}

@@ -81,6 +81,7 @@ public:
     ref_rt
         rt_Generic_1; // 32bit		(r,g,b,a)				// post-process,
                       // intermidiate results, etc.
+    ref_rt rt_PuddlesImage; // the frame before the rain puddles are drawn, for their reflections
     ref_rt rt_ScopeLens; // separate world view copied before drawing the main HUD
     STextureList m_scopeLensEmptyTextures; // destroyed with the target, before the resource manager
     void CaptureScopeLens();
@@ -204,6 +205,9 @@ private:
     ref_shader s_combine_volumetric;
     ref_geom g_rain_drops;
     ref_shader s_rain_drops;
+    ref_geom g_puddles;
+    ref_shader s_puddles;
+    xr_vector<Fvector> m_puddle_points; // the corners of the puddles in view, kept between frames
 
 public:
     ref_shader s_postprocess;
@@ -285,6 +289,7 @@ public:
     void create_minmax_SM();
 
     void phase_rain();
+    void phase_puddles();
     void draw_rain(light& RainSetup);
 
     void mark_msaa_edges();

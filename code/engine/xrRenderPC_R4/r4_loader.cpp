@@ -103,6 +103,9 @@ void CRender::level_Load(IReader* fs) {
     // pApp->LoadTitle			("Loading lights...");
     LoadLights(fs);
 
+    // Rain puddles
+    g_pGameLevel->Puddles.Load();
+
     // End
     pApp->LoadEnd();
 
@@ -146,6 +149,8 @@ void CRender::level_Unload() {
     //*** Lights
     // Glows.Unload			();
     Lights.Unload();
+
+    g_pGameLevel->Puddles.Clear();
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++) {

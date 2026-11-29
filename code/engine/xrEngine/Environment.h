@@ -262,6 +262,9 @@ public:
 
     float wind_strength_factor;
     float wind_gust_factor;
+    // 0..1, how wet the ground is: grows while it rains, dries afterwards. Rain puddles fill by it.
+    float wetness_factor = 0.f;
+    float wetness_game_time = -1.f; // the game time the wetness was last advanced at; below zero: not yet
 
     // wind blast params
     float wind_blast_strength;

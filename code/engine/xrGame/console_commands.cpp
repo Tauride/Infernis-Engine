@@ -184,6 +184,29 @@ static bool is_dev_mode() {
            strstr(Core.Params, "-developer_mode") != nullptr;
 }
 
+// Infernis: "g_rain_wetness <0..1>" sets how wet the ground is (what the rain puddles fill by), to look at puddles
+// without waiting for rain; without a value it prints the current one. The weather takes over from there: in dry
+// weather the ground dries again in about 80 seconds.
+class CCC_RainWetness : public IConsole_Command {
+public:
+    CCC_RainWetness(LPCSTR name) : IConsole_Command(name) { bEmptyArgsHandled = true; }
+
+    virtual void Execute(LPCSTR args) {
+        if (!g_pGameLevel) {
+            Msg("! g_rain_wetness requires a loaded level");
+            return;
+        }
+        float& wetness = g_pGamePersistent->Environment().wetness_factor;
+        float value = 0.f;
+        if (args && 1 == sscanf(args, "%f", &value))
+            wetness = clampr(value, 0.f, 1.f);
+        Msg("- g_rain_wetness %.2f (puddles on this level: %u)", wetness,
+            u32(g_pGameLevel->Puddles.GetSurfaces().size()));
+    }
+    virtual void Info(TInfo& I) { xr_strcpy(I, "ground wetness 0..1; the rain puddles fill by it"); }
+    virtual void Save(IWriter*) {}
+};
+
 class CCC_WeatherEditor : public IConsole_Command {
 public:
     CCC_WeatherEditor(LPCSTR name) : IConsole_Command(name) { bEmptyArgsHandled = true; }
@@ -2098,6 +2121,7 @@ void CCC_RegisterCommands() {
     CMD3(CCC_Mask_Dev, "g_unlimitedammo", &psActorFlags, AF_UNLIMITEDAMMO);
     CMD1(CCC_FovDev, "fov");
     CMD1(CCC_WeatherEditor, "weather_editor");
+    CMD1(CCC_RainWetness, "g_rain_wetness");
     CMD1(CCC_HudEditor, "hud_editor");
 
 #ifdef DEBUG_CAPS

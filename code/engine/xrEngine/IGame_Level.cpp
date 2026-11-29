@@ -55,7 +55,19 @@ IGame_Level::~IGame_Level() {
     Msg("* [ D3D ]: textures[%d K]", (m_base + m_lmaps) / 1024);
 }
 
+float IGame_Level::GetPuddleWetness() const {
+    if (Puddles.GetSurfaces().empty() || !Render->PuddlesEnabled())
+        return 0.f;
+    return g_pGamePersistent->Environment().wetness_factor;
+}
+
 void IGame_Level::net_Stop() {
+    // The wetness is not saved: the next game or level starts dry instead of with this one's puddles.
+    if (g_pGamePersistent && g_pGamePersistent->pEnvironment) {
+        g_pGamePersistent->Environment().wetness_factor = 0.f;
+        g_pGamePersistent->Environment().wetness_game_time = -1.f;
+    }
+
     for (int i = 0; i < 6; i++)
         Objects.Update(false);
     // Destroy all objects

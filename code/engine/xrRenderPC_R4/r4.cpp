@@ -1568,7 +1568,9 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     // Infernis: the grass vertex shaders read their items from an instance buffer with DETAIL_INSTANCING (instanced
     // grass, dx10DetailManager_VS.cpp); bytecode cached from GSC's source (or CoP's precompiled objects) draws nothing
     // with it, so they are keyed by their source and that option too
-    const bool source_keyed = scope_lens_shader || detail_shader;
+    // The rain puddle shaders are new with this engine and still being tuned: keyed by source as well
+    const bool puddle_shader = 0 == strncmp(name, "water_puddles", 13);
+    const bool source_keyed = scope_lens_shader || detail_shader || puddle_shader;
     bool loaded_from_cache = false;
 
     string_path folder_name, folder;

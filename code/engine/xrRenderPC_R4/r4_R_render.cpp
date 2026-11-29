@@ -571,6 +571,8 @@ void CRender::render_forward() {
         //	Igor: we don't want to render old lods on next frame.
         mapLOD.clear();
         r_dsgraph_render_graph(1);                     // normal level, secondary priority
+        if (PuddlesEnabled())
+            Target->phase_puddles();                   // rain puddles, drawn like the level's water
         PortalTraverser.fade_render();                 // faded-portals
         // Postprocessing uses the HUD depth/normal buffers and can reintroduce
         // the optic housing over an opaque lens. Draw sorted HUD after it.

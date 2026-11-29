@@ -241,6 +241,9 @@ float low_cover_in_direction(u32 level_vertex_id, const Fvector& direction) {
 }
 
 float rain_factor() { return (g_pGamePersistent->Environment().CurrentEnv->rain_density); }
+// 0..1: how wet the ground is (grows in rain, dries after it); the rain puddles fill by it
+float rain_wetness() { return g_pGamePersistent->Environment().wetness_factor; }
+void set_rain_wetness(float value) { g_pGamePersistent->Environment().wetness_factor = clampr(value, 0.f, 1.f); }
 
 u32 vertex_in_direction(u32 level_vertex_id, Fvector direction, float max_distance) {
     direction.normalize_safe();
@@ -1144,6 +1147,7 @@ void CLevel::script_register(lua_State* L) {
         def("high_cover_in_direction", high_cover_in_direction),
         def("low_cover_in_direction", low_cover_in_direction),
         def("vertex_in_direction", vertex_in_direction), def("rain_factor", rain_factor),
+        def("rain_wetness", rain_wetness), def("set_rain_wetness", set_rain_wetness),
         def("patrol_path_exists", patrol_path_exists), def("vertex_position", vertex_position),
         def("name", get_name), def("prefetch_sound", prefetch_sound),
 

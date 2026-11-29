@@ -307,6 +307,8 @@ set(EDITOR_ENVIRONMENT_WEATHERS editor_environment_weathers_manager.hpp
                                 editor_environment_weathers_manager.cpp)
 
 set(GAME_API IGame_Level.h
+             LevelPuddles.h
+             LevelPuddles.cpp
              xrLevel.h
              IGame_Level.cpp
              IGame_Level_check_textures.cpp

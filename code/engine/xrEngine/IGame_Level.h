@@ -6,6 +6,7 @@
 #include "iinputreceiver.h"
 #include "xr_object_list.h"
 #include "../xrcdb/xr_area.h"
+#include "LevelPuddles.h"
 
 // refs
 class ENGINE_API CCameraManager;
@@ -131,6 +132,11 @@ public:
     // C);
     void LL_CheckTextures();
     virtual void SetEnvironmentGameTimeFactor(u64 const& GameTime, float const& fTimeFactor) = 0;
+
+    // Rain puddles of the level (level.puddles); loaded by the renderer that draws them.
+    CLevelPuddles Puddles;
+    // Current fill of the puddles, 0 when the level has none or the renderer does not draw them.
+    float GetPuddleWetness() const;
 };
 
 //-----------------------------------------------------------------------------------------------------------

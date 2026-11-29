@@ -303,6 +303,9 @@ public:
     virtual void ScreenshotAsyncBegin() = 0;
     virtual void ScreenshotAsyncEnd(CMemoryWriter& memory_writer) = 0;
 
+    // Rain puddles (IGame_Level::Puddles) are drawn by this renderer and switched on
+    virtual bool PuddlesEnabled() const { return false; }
+
     // Render mode
     virtual void rmNear() = 0;
     virtual void rmFar() = 0;

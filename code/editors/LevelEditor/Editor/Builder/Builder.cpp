@@ -79,6 +79,7 @@ bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
 			VERIFY_COMPILE(BuildAIMap(Scene->IsAIMapDefaultLegacy),				"Failed to build AI-Map.","");
             VERIFY_COMPILE		(BuildLTX(),		  		"Failed to build level description","");
             VERIFY_COMPILE		(BuildGame(),		  		"Failed to build game","");
+            VERIFY_COMPILE		(BuildPuddles(),	  		"Failed to build puddles","");
             VERIFY_COMPILE		(BuildSceneStat(),			"Failed to build scene statistic","");
             BuildHOMModel		();
             BuildSOMModel		();
@@ -140,6 +141,7 @@ bool SceneBuilder::MakeGame( )
             VERIFY_COMPILE(RenumerateSectors(), 		"Failed to renumerate sectors","");
             VERIFY_COMPILE(BuildLTX(),					"Failed to build level description.","");
             VERIFY_COMPILE(BuildGame(),					"Failed to build game.","");
+            VERIFY_COMPILE(BuildPuddles(),				"Failed to build puddles.","");
         } while(0);
 
         if (!error_text.empty()) 	ELog.DlgMsg(mtError,error_text.c_str());
@@ -154,25 +156,37 @@ bool SceneBuilder::MakeGame( )
 	return error_text.empty();
 }
 
+// Compile\Make\Make Puddles: the puddles alone, into a level built before
 bool SceneBuilder::MakePuddles()
 {
     ELog.Msg(mtInformation, "Making started...");
 
     ESceneCustomOTool* ToolPtr = (ESceneCustomOTool*)Scene->GetTool(OBJCLASS_PUDDLES);
-    auto& ObjectList = ToolPtr->GetObjects();
-
-    if (ObjectList.empty())
+    if (ToolPtr->GetObjects().empty())
     {
         ELog.Msg(mtError, "Empty puddles...");
         return false;
     }
 
     PreparePath();
+    return BuildPuddles();
+}
+
+// Infernis: the scene's rain puddles as level.puddles. Part of Build and of Make Game too (IX-Ray wrote the file
+// from Make Puddles only, so a build left the level without it). A scene without puddles leaves no file: an old one
+// would keep its puddles in the game.
+bool SceneBuilder::BuildPuddles()
+{
+    ESceneCustomOTool* ToolPtr = (ESceneCustomOTool*)Scene->GetTool(OBJCLASS_PUDDLES);
+    auto& ObjectList = ToolPtr->GetObjects();
 
     xr_string ltx_filename = MakeLevelPath("level.puddles");
 
     if (FS.exist(ltx_filename.c_str()))
         EFS.MarkFile(ltx_filename.c_str(), true);
+
+    if (ObjectList.empty())
+        return true;
 
     // -- defaults --           
     IWriter* F = FS.w_open(ltx_filename.c_str());
@@ -189,6 +203,10 @@ bool SceneBuilder::MakePuddles()
         F->w_string(buff);
         RtlZeroMemory(buff, sizeof(buff));
 
+        // The game keeps the water level: of the three angles it uses the turn around the vertical axis only.
+        if (std::abs(Object->FRotation.x) > EPS_L || std::abs(Object->FRotation.z) > EPS_L)
+            ELog.Msg(mtError, "Puddle '%s' is tilted: the game ignores its pitch and roll.", Object->FName.c_str());
+
         sprintf(buff, "rotation = %0.3f, %0.3f, %0.3f", Object->FRotation.x, Object->FRotation.y, Object->FRotation.z);
         F->w_string(buff);
         RtlZeroMemory(buff, sizeof(buff));
@@ -202,6 +220,7 @@ bool SceneBuilder::MakePuddles()
     }
 
     FS.w_close(F);
+    ELog.Msg(mtInformation, "Puddles: %d written to level.puddles.", (int)ObjectList.size());
 
     return true;
 }

@@ -133,6 +133,7 @@ protected:
     bool 	BuildSOMModel			();
     bool	BuildAIMap				(bool Legacy);
     bool	BuildWallmarks			();
+    bool	BuildPuddles			(); // level.puddles, or none when the scene has no puddles
     bool 	CompileStatic		   	(bool b_selected_only);
 
 	int 	m_iDefaultSectorNum;

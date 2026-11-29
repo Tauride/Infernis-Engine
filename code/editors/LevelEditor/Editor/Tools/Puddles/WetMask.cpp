@@ -551,7 +551,9 @@ void CWetMask::LoadLTX(CInifile& ini)
     m_Box.min = ini.r_fvector3(MaskSection, "bbox_min");
     m_Box.max = ini.r_fvector3(MaskSection, "bbox_max");
     m_PixelSize = ini.r_float(MaskSection, "pixel_size");
-    m_MudColor = ini.r_u32(MaskSection, "mud_color");
+    // three numbers: CInifile reads a u32 as a signed int, which an opaque colour overflows
+    const Ivector3 mud = ini.r_ivector3(MaskSection, "mud_color");
+    m_MudColor = color_rgba(u32(mud.x) & 255, u32(mud.y) & 255, u32(mud.z) & 255, 255);
     m_Flags.assign(ini.r_u32(MaskSection, "flags"));
     m_Show = ini.r_u32(MaskSection, "show");
     m_PreviewWetness = ini.r_float(MaskSection, "preview_wetness");
@@ -591,7 +593,9 @@ void CWetMask::SaveLTX(CInifile& ini)
     ini.w_fvector3(MaskSection, "bbox_min", m_Box.min);
     ini.w_fvector3(MaskSection, "bbox_max", m_Box.max);
     ini.w_float(MaskSection, "pixel_size", m_PixelSize);
-    ini.w_u32(MaskSection, "mud_color", m_MudColor);
+    Ivector3 mud;
+    mud.set(color_get_R(m_MudColor), color_get_G(m_MudColor), color_get_B(m_MudColor));
+    ini.w_ivector3(MaskSection, "mud_color", mud);
     ini.w_u32(MaskSection, "flags", m_Flags.get());
     ini.w_u32(MaskSection, "show", m_Show);
     ini.w_float(MaskSection, "preview_wetness", m_PreviewWetness);

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../Tools/Puddles/EScenePuddlesTools.h"
 
 
 
@@ -80,6 +81,7 @@ bool SceneBuilder::Compile(bool b_selected_only, bool show_message )
             VERIFY_COMPILE		(BuildLTX(),		  		"Failed to build level description","");
             VERIFY_COMPILE		(BuildGame(),		  		"Failed to build game","");
             VERIFY_COMPILE		(BuildPuddles(),	  		"Failed to build puddles","");
+            VERIFY_COMPILE		(BuildWetMask(),	  		"Failed to build the wet mask","");
             VERIFY_COMPILE		(BuildSceneStat(),			"Failed to build scene statistic","");
             BuildHOMModel		();
             BuildSOMModel		();
@@ -142,6 +144,7 @@ bool SceneBuilder::MakeGame( )
             VERIFY_COMPILE(BuildLTX(),					"Failed to build level description.","");
             VERIFY_COMPILE(BuildGame(),					"Failed to build game.","");
             VERIFY_COMPILE(BuildPuddles(),				"Failed to build puddles.","");
+            VERIFY_COMPILE(BuildWetMask(),				"Failed to build the wet mask.","");
         } while(0);
 
         if (!error_text.empty()) 	ELog.DlgMsg(mtError,error_text.c_str());
@@ -161,15 +164,30 @@ bool SceneBuilder::MakePuddles()
 {
     ELog.Msg(mtInformation, "Making started...");
 
-    ESceneCustomOTool* ToolPtr = (ESceneCustomOTool*)Scene->GetTool(OBJCLASS_PUDDLES);
-    if (ToolPtr->GetObjects().empty())
+    EScenePuddlesTool* ToolPtr = (EScenePuddlesTool*)Scene->GetTool(OBJCLASS_PUDDLES);
+    if (ToolPtr->GetObjects().empty() && !ToolPtr->m_WetMask.HasMask())
     {
         ELog.Msg(mtError, "Empty puddles...");
         return false;
     }
 
     PreparePath();
-    return BuildPuddles();
+    return BuildPuddles() && BuildWetMask();
+}
+
+// Infernis: the scene's wet mask as level.wetmask, with the ground heights baked. A scene without a mask leaves no
+// file, as with level.puddles.
+bool SceneBuilder::BuildWetMask()
+{
+    EScenePuddlesTool* ToolPtr = (EScenePuddlesTool*)Scene->GetTool(OBJCLASS_PUDDLES);
+
+    xr_string file_name = MakeLevelPath("level.wetmask");
+    if (FS.exist(file_name.c_str()))
+        EFS.MarkFile(file_name.c_str(), true);
+
+    if (!ToolPtr->m_WetMask.HasMask())
+        return true;
+    return ToolPtr->m_WetMask.Export(file_name.c_str());
 }
 
 // Infernis: the scene's rain puddles as level.puddles. Part of Build and of Make Game too (IX-Ray wrote the file

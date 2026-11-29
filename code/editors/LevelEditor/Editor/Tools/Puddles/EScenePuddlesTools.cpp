@@ -236,6 +236,15 @@ void EScenePuddlesTool::OnWetMaskButtonClick(ButtonValue* sender, bool& bDataMod
 		m_WetMask.Refresh	();
 		UI->RedrawScene		();
 		break;
+	case 4:
+		// what a build does before it writes level.wetmask: painted ground too steep for the game turns red
+		if (m_WetMask.HasMask())
+		{
+			const u32 Steep = m_WetMask.BakeHeights();
+			ELog.DlgMsg		(mtInformation, Steep ? "Wet mask: %u painted cell(s) are too steep and stay dry in the game. They are marked red." : "Wet mask: no painted ground is too steep.", Steep);
+			UI->RedrawScene	();
+		}
+		break;
 	}
 	if (bDataModified)
 	{
@@ -274,7 +283,7 @@ void EScenePuddlesTool::FillProp(const char* pref, PropItemVec& items)
 	inherited::FillProp(pref, items);
 
 	// Infernis: the wet mask
-	ButtonValue* B = PHelper().CreateButton(items, PrepareKey(pref, "Wet mask\\Mask"), "Create,Import,Remove,Refresh", 0);
+	ButtonValue* B = PHelper().CreateButton(items, PrepareKey(pref, "Wet mask\\Mask"), "Create,Import,Remove,Refresh,Check slopes", 0);
 	B->OnBtnClickEvent.bind(this, &EScenePuddlesTool::OnWetMaskButtonClick);
 	PHelper().CreateFloat(items, PrepareKey(pref, "Wet mask\\Pixel size for Create (m)"), &m_WetMask.m_PixelSize, 0.05f, 4.f, 0.05f, 2);
 	if (m_WetMask.HasMask())

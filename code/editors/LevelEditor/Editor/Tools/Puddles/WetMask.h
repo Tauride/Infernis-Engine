@@ -68,9 +68,6 @@ public:
     void StrokeBegin(u32 channel);
     void StrokeStamp(const Fvector& point, float radius, float hardness, float value);
     bool StrokeEnd();
-    u32 StrokeSerial() const { return m_StrokeSerial; }
-    // a pixel's three channels, for checks
-    const u8* Pixel(u32 x, u32 y) const { return m_Pixels.data() + (size_t(y) * m_Width + x) * 3; }
 
     // puddles.part, text form. The pixels are read from and written to wet_mask.tga in the same folder.
     void LoadLTX(CInifile& ini);
@@ -102,6 +99,7 @@ private:
     void RebuildPreview();
     void BuildPreviewPixels(u32 px0, u32 py0, u32 px1, u32 py1);
     void UpdatePreview(u32 x0, u32 y0, u32 x1, u32 y1);
+    void FlushPreview();
 
     struct SStrokePixel
     {
@@ -143,8 +141,8 @@ private:
     bool m_FileDirty;
     u32 m_PreviewFactor; // mask pixels to a preview pixel, each way
 
-    ObjectList m_PickObjects; // the mask's objects, for the brush's ray
-    bool m_PickDirty;
+    // the part of the mask whose preview is to be made again (UpdatePreview, FlushPreview); empty when x0 >= x1
+    u32 m_PendingX0, m_PendingY0, m_PendingX1, m_PendingY1;
 
     bool m_StrokeActive;
     u32 m_StrokeChannel;
@@ -154,4 +152,7 @@ private:
     std::deque<SStroke> m_UndoStrokes;
     std::deque<SStroke> m_RedoStrokes;
     u32 m_StrokeSerial;
+    // Which mask this is: a new number for every mask created, imported or loaded. Undo steps carry it, so a
+    // step recorded with an earlier mask is not taken for a number of strokes of this one.
+    u32 m_MaskId;
 };

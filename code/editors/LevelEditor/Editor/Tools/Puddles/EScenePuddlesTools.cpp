@@ -115,8 +115,13 @@ void EScenePuddlesTool::OnRender(int priority, bool strictB2F)
 	if (1==priority && !strictB2F && PaintActive() && LTools->CurrentClassID()==OBJCLASS_PUDDLES)
 	{
 		Fvector Start, Direction, Point;
-		UI->CurrentView().m_Camera.MouseRayFromPoint(Start, Direction, UI->GetRenderMousePosition());
-		if (m_WetMask.PickGround(Start, Direction, Point))
+		const Ivector2 Pointer = UI->GetRenderMousePosition();
+		// not while the pointer is over a panel, and not while the camera is being moved
+		const bool InView = Pointer.x >= 0 && Pointer.y >= 0 && Pointer.x < int(EDevice->dwWidth) && Pointer.y < int(EDevice->dwHeight)
+			&& !UI->CurrentView().m_Camera.IsMoving();
+		if (InView)
+			UI->CurrentView().m_Camera.MouseRayFromPoint(Start, Direction, Pointer);
+		if (InView && m_WetMask.PickGround(Start, Direction, Point))
 		{
 			RCache.set_xform_world	(Fidentity);
 			EDevice->SetShader		(EDevice->m_WireShader);

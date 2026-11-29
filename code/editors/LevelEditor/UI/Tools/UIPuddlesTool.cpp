@@ -53,6 +53,8 @@ void UIPuddlesTool::Draw()
 				if (ImGui::Checkbox("Draw", &Draw))
 				{
 					Mask.m_Flags.set(CWetMask::flDraw, Draw);
+					if (!Draw)
+						ParentTools->m_PaintMode = false; // a brush whose strokes are not shown
 					PreviewChanged = true;
 				}
 				ImGui::SameLine();

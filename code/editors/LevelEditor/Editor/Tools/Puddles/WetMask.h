@@ -81,6 +81,13 @@ public:
     void StrokeStamp(const Fvector& point, float radius, float hardness, float value);
     bool StrokeEnd();
 
+    // The game's copy: level.wetmask (the layout is in xrEngine/WetMaskFormat.h). Bakes the ground heights first.
+    bool Export(const char* file_name);
+    // The height of the ground under the painted pixels, a metre a cell, and which painted cells the game will
+    // leave dry: too steep, or with no ground under them. Made by Export, and by hand for the preview's red
+    // marks, which last until the mask is painted on or refreshed. Returns the number of dry cells.
+    u32 BakeHeights();
+
     // puddles.part, text form. The pixels are read from and written to wet_mask.tga in the same folder.
     void LoadLTX(CInifile& ini);
     void SaveLTX(CInifile& ini);
@@ -152,6 +159,15 @@ private:
     bool m_MeshDirty;
     bool m_FileDirty;
     u32 m_PreviewFactor; // mask pixels to a preview pixel, each way
+
+    // the bake: a cell is HeightNone where nothing is painted or the ray found no ground
+    xr_vector<u16> m_Heights;
+    xr_vector<u8> m_Steep; // by cell: 0 fine, 1 too steep, 2 painted with no ground
+    u32 m_HeightWidth, m_HeightHeight;
+    float m_HeightMin, m_HeightMax;
+    u32 m_BakePainted, m_BakeGrounded; // painted cells, and those of them that have a height
+    void ClearBake();
+    bool DryAt(u32 x, u32 y) const; // by mask pixel
 
     // the part of the mask whose preview is to be made again (UpdatePreview, FlushPreview); empty when x0 >= x1
     u32 m_PendingX0, m_PendingY0, m_PendingX1, m_PendingY1;

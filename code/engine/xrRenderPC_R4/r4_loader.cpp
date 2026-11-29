@@ -105,6 +105,8 @@ void CRender::level_Load(IReader* fs) {
 
     // Rain puddles
     g_pGameLevel->Puddles.Load();
+    g_pGameLevel->WetMask.Load();
+    Target->wetmask_create();
 
     // End
     pApp->LoadEnd();
@@ -151,6 +153,8 @@ void CRender::level_Unload() {
     Lights.Unload();
 
     g_pGameLevel->Puddles.Clear();
+    Target->wetmask_destroy();
+    g_pGameLevel->WetMask.Clear();
 
     //*** Visuals
     for (I = 0; I < Visuals.size(); I++) {

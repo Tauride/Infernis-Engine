@@ -128,7 +128,7 @@ Flags32 ps_r2_ls_flags = { R2FLAG_SUN
 
 Flags32 ps_r2_ls_flags_ext = {
     /*R2FLAGEXT_SSAO_OPT_DATA |*/ R2FLAGEXT_SSAO_HALF_DATA | R2FLAGEXT_ENABLE_TESSELLATION | R4FLAGEXT_DETAIL_INSTANCING |
-    R4FLAGEXT_PUDDLES | R4FLAGEXT_PUDDLES_SSR
+    R4FLAGEXT_PUDDLES | R4FLAGEXT_PUDDLES_SSR | R4FLAGEXT_WET_MASK
 };
 
 float ps_r2_df_parallax_h = 0.02f;
@@ -776,6 +776,7 @@ void xrRender_initconsole() {
     CMD3(CCC_Mask, "r4_detail_instancing", &ps_r2_ls_flags_ext, R4FLAGEXT_DETAIL_INSTANCING);
     CMD3(CCC_Mask, "r4_puddles", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES);
     CMD3(CCC_Mask, "r4_puddles_reflections", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES_SSR);
+    CMD3(CCC_Mask, "r4_wet_mask", &ps_r2_ls_flags_ext, R4FLAGEXT_WET_MASK);
 
     CMD4(CCC_Float, "r2_ls_depth_scale", &ps_r2_ls_depth_scale, 0.5, 1.5);
     CMD4(CCC_Float, "r2_ls_depth_bias", &ps_r2_ls_depth_bias, -0.5, +0.5);

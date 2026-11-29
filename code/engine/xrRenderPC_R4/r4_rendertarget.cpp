@@ -688,6 +688,13 @@ CRenderTarget::CRenderTarget() {
 
         s_puddles.create("effects\\water_puddles");
         g_puddles.create(FVF::F_L, RCache.Vertex.Buffer(), RCache.QuadIB);
+
+        // Wet ground: the textures are made when a level's mask is loaded (wetmask_create); a render target
+        // made while a level is up (a device reset) makes them again from the level's copy.
+        t_wetmask = dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$wetmask");
+        t_wetmask_height = dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$wetmask_height");
+        s_wetmask.create("effects\\water_puddles_mask");
+        wetmask_create();
     }
 
     // Build textures
@@ -984,6 +991,7 @@ void CRenderTarget::CaptureScopeLens() {
 
 CRenderTarget::~CRenderTarget() {
     _RELEASE(t_ss_async);
+    wetmask_destroy();
 
     // Textures
     t_material->surface_set(NULL);

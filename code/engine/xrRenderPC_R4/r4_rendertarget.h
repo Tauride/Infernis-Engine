@@ -82,6 +82,7 @@ public:
         rt_Generic_1; // 32bit		(r,g,b,a)				// post-process,
                       // intermidiate results, etc.
     ref_rt rt_PuddlesImage; // the frame before the rain puddles are drawn, for their reflections
+    u32 m_puddles_copy_frame = u32(-1); // the frame that copy was made on (puddles_copy_frame)
     ref_rt rt_ScopeLens; // separate world view copied before drawing the main HUD
     STextureList m_scopeLensEmptyTextures; // destroyed with the target, before the resource manager
     void CaptureScopeLens();
@@ -209,6 +210,14 @@ private:
     ref_shader s_puddles;
     xr_vector<Fvector> m_puddle_points; // the corners of the puddles in view, kept between frames
 
+    // Wet ground (level.wetmask): the mask and the heights of the painted ground, as textures
+    ref_shader s_wetmask;
+    ref_texture t_wetmask;
+    ref_texture t_wetmask_height;
+    ID3DTexture2D* t_wetmask_surf = nullptr;
+    ID3DTexture2D* t_wetmask_height_surf = nullptr;
+    bool m_wetmask_ready = false;
+
 public:
     ref_shader s_postprocess;
     ref_shader s_postprocess_msaa;
@@ -290,6 +299,10 @@ public:
 
     void phase_rain();
     void phase_puddles();
+    void puddles_copy_frame();
+    void phase_wetmask();
+    void wetmask_create();  // after the level's mask is loaded
+    void wetmask_destroy();
     void draw_rain(light& RainSetup);
 
     void mark_msaa_edges();

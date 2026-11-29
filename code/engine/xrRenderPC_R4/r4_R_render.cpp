@@ -571,6 +571,8 @@ void CRender::render_forward() {
         //	Igor: we don't want to render old lods on next frame.
         mapLOD.clear();
         r_dsgraph_render_graph(1);                     // normal level, secondary priority
+        if (WetMaskEnabled())
+            Target->phase_wetmask();                   // wet ground from the level's mask, under the puddles
         if (PuddlesEnabled())
             Target->phase_puddles();                   // rain puddles, drawn like the level's water
         PortalTraverser.fade_render();                 // faded-portals

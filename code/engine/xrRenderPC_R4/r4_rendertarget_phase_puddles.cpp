@@ -38,16 +38,11 @@ void CRenderTarget::phase_puddles() {
         return;
 
     // Their reflections read the frame as it is now: the forward pass draws into it, so they get a copy.
+    // (The wet ground, drawn just before, may have made the copy already: the puddles then reflect the frame
+    // without it, which is also what shows through their water.)
     const bool Reflections = !!ps_r2_ls_flags_ext.test(R4FLAGEXT_PUDDLES_SSR);
-    if (Reflections) {
-        if (RImplementation.o.dx10_msaa)
-            HW.pContext->ResolveSubresource(rt_PuddlesImage->pTexture->surface_get(), 0,
-                                            rt_Generic_0_r->pTexture->surface_get(), 0,
-                                            DXGI_FORMAT_R8G8B8A8_UNORM);
-        else
-            HW.pContext->CopyResource(rt_PuddlesImage->pTexture->surface_get(),
-                                      rt_Generic_0->pTexture->surface_get());
-    }
+    if (Reflections)
+        puddles_copy_frame();
 
     RCache.set_xform_world(Fidentity);
     RCache.set_Shader(s_puddles);

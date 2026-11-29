@@ -251,6 +251,19 @@ void CWetMask::Unload()
     CCustom2DProjector::Clear();
 }
 
+CWetMask::SSettings CWetMask::Settings() const
+{
+    return {m_Flags, m_Show, m_PreviewWetness, m_MudColor};
+}
+
+void CWetMask::Settings(const SSettings& settings)
+{
+    m_Flags = settings.flags;
+    m_Show = settings.show;
+    m_PreviewWetness = settings.preview_wetness;
+    m_MudColor = settings.mud_color;
+}
+
 void CWetMask::TakeStash()
 {
     m_Pixels.swap(m_Stash);
@@ -301,10 +314,13 @@ void CWetMask::ResolveObjects(ObjectList& objects)
     for (const shared_str& name : m_ObjectNames)
     {
         CCustomObject* object = Scene->FindObjectByName(name.c_str(), OBJCLASS_SCENEOBJECT);
-        if (object)
-            objects.push_back(object);
-        else
+        if (!object)
             ELog.Msg(mtError, "Wet mask: can't find object '%s'.", name.c_str());
+        else if (!((CSceneObject*)object)->GetReference())
+            // the projector reads the faces of the object's model
+            ELog.Msg(mtError, "Wet mask: object '%s' has no model, the preview skips it.", name.c_str());
+        else
+            objects.push_back(object);
     }
 }
 
@@ -324,7 +340,9 @@ bool CWetMask::Create(float pixel_size)
         return false;
     }
 
+    const SSettings settings = Settings();
     Reset();
+    Settings(settings);
     m_PixelSize = pixel_size;
     m_Box = box;
     m_Width = width;
@@ -357,7 +375,9 @@ bool CWetMask::Import(const char* file_name)
         Fbox box;
         if (!CollectObjects(objects, box))
             return false;
+        const SSettings settings = Settings();
         Reset();
+        Settings(settings);
         m_Box = box;
         for (CCustomObject* object : objects)
             m_ObjectNames.push_back(object->GetName());
@@ -375,17 +395,26 @@ bool CWetMask::Import(const char* file_name)
     return true;
 }
 
+// The pixels are set aside, so the undo step before the removal brings the mask back.
 void CWetMask::Remove()
 {
-    Reset();
+    Unload();
+}
+
+void CWetMask::Refresh()
+{
+    m_PreviewDirty = true;
+    m_MeshDirty = true;
 }
 
 void CWetMask::OnObjectRemove(CCustomObject* object)
 {
-    if (!HasMask() || !object)
+    if (!HasMask() || !object || !object->GetName())
         return;
     // the mesh holds the object's faces; the name stays, so an undo step finds the object again
-    m_MeshDirty = true;
+    for (const shared_str& name : m_ObjectNames)
+        if (0 == xr_strcmp(name.c_str(), object->GetName()))
+            m_MeshDirty = true;
 }
 
 void CWetMask::OnDeviceCreate()
@@ -412,17 +441,7 @@ void CWetMask::DestroyPreview()
 
 void CWetMask::OnFrame()
 {
-    if (!HasMask())
-    {
-        // nothing took the pixels set aside by Unload: the scene was closed
-        if (!m_Stash.empty())
-        {
-            m_Stash.clear();
-            m_Stash.shrink_to_fit();
-        }
-        return;
-    }
-    if (!m_Flags.is(flDraw))
+    if (!HasMask() || !m_Flags.is(flDraw))
         return;
 
     if (m_PreviewDirty)
@@ -519,8 +538,12 @@ void CWetMask::RebuildPreview()
                                                       &m_PreviewSurface, nullptr);
         if (FAILED(hr) || !m_PreviewSurface)
         {
-            ELog.Msg(mtError, "Wet mask: can't create the %u x %u preview texture.", w, h);
+            ELog.Msg(mtError, "Wet mask: can't create the %u x %u preview texture, the preview is off.", w, h);
             m_PreviewSurface = nullptr;
+            // not Valid(): the next change of a setting, or Refresh, tries again
+            w = 0;
+            h = 0;
+            data.clear();
             return;
         }
         name = PreviewTextureName;
@@ -546,23 +569,38 @@ void CWetMask::LoadLTX(CInifile& ini)
     if (!ini.section_exist(MaskSection))
         return;
 
-    const u32 width = ini.r_u32(MaskSection, "width");
-    const u32 height = ini.r_u32(MaskSection, "height");
+    // Lines may be missing (a hand-made section, another version): the settings fall back to their defaults.
+    auto has = [&](const char* key) { return !!ini.line_exist(MaskSection, key); };
+    if (!has("bbox_min") || !has("bbox_max"))
+    {
+        ELog.Msg(mtError, "Wet mask: the scene's [%s] section has no box, the mask is not loaded.", MaskSection);
+        return;
+    }
     m_Box.min = ini.r_fvector3(MaskSection, "bbox_min");
     m_Box.max = ini.r_fvector3(MaskSection, "bbox_max");
-    m_PixelSize = ini.r_float(MaskSection, "pixel_size");
-    // three numbers: CInifile reads a u32 as a signed int, which an opaque colour overflows
-    const Ivector3 mud = ini.r_ivector3(MaskSection, "mud_color");
-    m_MudColor = color_rgba(u32(mud.x) & 255, u32(mud.y) & 255, u32(mud.z) & 255, 255);
-    m_Flags.assign(ini.r_u32(MaskSection, "flags"));
-    m_Show = ini.r_u32(MaskSection, "show");
-    m_PreviewWetness = ini.r_float(MaskSection, "preview_wetness");
-    const u32 count = ini.r_u32(MaskSection, "objects_count");
+    const u32 width = has("width") ? ini.r_u32(MaskSection, "width") : 0;
+    const u32 height = has("height") ? ini.r_u32(MaskSection, "height") : 0;
+    if (has("pixel_size"))
+        m_PixelSize = ini.r_float(MaskSection, "pixel_size");
+    if (has("mud_color"))
+    {
+        // three numbers: CInifile reads a u32 as a signed int, which an opaque colour overflows
+        const Ivector3 mud = ini.r_ivector3(MaskSection, "mud_color");
+        m_MudColor = color_rgba(u32(mud.x) & 255, u32(mud.y) & 255, u32(mud.z) & 255, 255);
+    }
+    if (has("flags"))
+        m_Flags.assign(ini.r_u32(MaskSection, "flags"));
+    if (has("show"))
+        m_Show = ini.r_u32(MaskSection, "show");
+    if (has("preview_wetness"))
+        m_PreviewWetness = ini.r_float(MaskSection, "preview_wetness");
+    const u32 count = has("objects_count") ? ini.r_u32(MaskSection, "objects_count") : 0;
     for (u32 i = 0; i < count; i++)
     {
         string64 key;
         sprintf(key, "object_%u", i);
-        m_ObjectNames.push_back(ini.r_string(MaskSection, key));
+        if (has(key))
+            m_ObjectNames.push_back(ini.r_string(MaskSection, key));
     }
 
     const xr_string file_name = FolderOf(ini.fname()) + MaskFileName;
@@ -574,7 +612,7 @@ void CWetMask::LoadLTX(CInifile& ini)
         Reset();
         return;
     }
-    if (file_width != width || file_height != height)
+    if (width && height && (file_width != width || file_height != height))
         ELog.Msg(mtInformation, "Wet mask: '%s' is %u x %u, the scene recorded %u x %u. The file's size is used.",
                  MaskFileName, file_width, file_height, width, height);
     m_Width = file_width;

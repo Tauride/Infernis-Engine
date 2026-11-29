@@ -44,12 +44,15 @@ public:
     // Everything, the stash included: a new or another scene.
     void Reset();
     // The scene is being unloaded. The pixels are set aside: an undo step reloads the tool from a stream that
-    // carries the settings only, and takes them back.
+    // carries the settings only, and takes them back. They stay set aside until a mask is created, imported or
+    // loaded from a scene file, so that undo and redo across the mask's creation or removal find them.
     void Unload();
 
     bool Create(float pixel_size);
     bool Import(const char* file_name);
     void Remove();
+    // The terrain was moved or edited: the preview is built again.
+    void Refresh();
 
     void OnFrame();
     void RenderPreview();
@@ -72,6 +75,17 @@ public:
     u32 m_MudColor;
 
 private:
+    // what the user set, kept when the mask is replaced
+    struct SSettings
+    {
+        Flags32 flags;
+        u32 show;
+        float preview_wetness;
+        u32 mud_color;
+    };
+    SSettings Settings() const;
+    void Settings(const SSettings& settings);
+
     bool CollectObjects(ObjectList& objects, Fbox& box);
     void ResolveObjects(ObjectList& objects);
     void RebuildPreview();

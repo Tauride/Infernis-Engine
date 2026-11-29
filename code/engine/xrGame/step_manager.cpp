@@ -149,18 +149,17 @@ void CStepManager::on_animation_start(MotionID motion_id, CBlend* blend) {
 }
 
 // Infernis: a foot set down in a filled rain puddle (level.puddles) steps in water. The puddle's surface must
-// stand above the ground the object is on, and no more than a metre above it.
-static bool puddle_step(CEntityAlive* object, const Fvector& foot, SGameMtlPair*& pair,
-                        Fvector& position) {
-    const float wetness = Level().GetPuddleWetness();
-    if (wetness <= 0.f)
-        return false;
+// stand above the ground the object is on, by no more than puddle_step_depth: deeper than that it is not a
+// puddle under the feet but a quad that hangs over lower ground or lies over a floor above.
+static const float puddle_step_depth = 0.5f;
 
+static bool puddle_step(CEntityAlive* object, const Fvector& foot, float wetness, SGameMtlPair*& pair,
+                        Fvector& position) {
     const CLevelPuddles& puddles = Level().Puddles;
     Fvector start;
-    start.set(foot.x, object->Position().y + 1.f, foot.z);
+    start.set(foot.x, object->Position().y + puddle_step_depth, foot.z);
     CLevelPuddles::Hit surface;
-    if (!puddles.Trace(start, Fvector().set(0.f, -1.f, 0.f), 0.99f, wetness, surface))
+    if (!puddles.Trace(start, Fvector().set(0.f, -1.f, 0.f), puddle_step_depth - 0.01f, wetness, surface))
         return false;
 
     SGameMtlPair* own = puddles.GetMaterialPair(object->material().self_material_idx());
@@ -220,8 +219,11 @@ void CStepManager::update(bool b_hud_view) {
             // Играть звук
             SGameMtlPair* const ground_pair = mtl_pair;
             Fvector splash_position;
-            const bool in_puddle = b_play && is_on_ground() &&
-                puddle_step(m_object, get_foot_position(ELegType(i)), mtl_pair, splash_position);
+            const float wetness = b_play && is_on_ground() ? Level().GetPuddleWetness() : 0.f;
+            const bool in_puddle = wetness > 0.f &&
+                puddle_step(m_object,
+                            m_foot_bones[i] != BI_NONE ? get_foot_position(ELegType(i)) : m_object->Position(),
+                            wetness, mtl_pair, splash_position);
 
             if (b_play && is_on_ground())
                 m_step_sound.play_next(mtl_pair, m_object, m_step_info.params.step[i].power,

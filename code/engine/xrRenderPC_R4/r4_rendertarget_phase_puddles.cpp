@@ -19,7 +19,7 @@ void CRenderTarget::phase_puddles() {
 
     // The puddles in view, as quads in world space
     static const Fvector2 Corners[4] = {{-1.f, -1.f}, {-1.f, 1.f}, {1.f, -1.f}, {1.f, 1.f}};
-    static xr_vector<Fvector> Points;
+    xr_vector<Fvector>& Points = m_puddle_points;
     Points.clear();
     for (const CLevelPuddles::Surface& Puddle : Surfaces) {
         const float Height = Wetness * Puddle.MaxHeight;

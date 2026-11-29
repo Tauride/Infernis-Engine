@@ -62,6 +62,10 @@ float IGame_Level::GetPuddleWetness() const {
 }
 
 void IGame_Level::net_Stop() {
+    // The wetness is not saved: the next game or level starts dry instead of with this one's puddles.
+    if (g_pGamePersistent && g_pGamePersistent->pEnvironment)
+        g_pGamePersistent->Environment().wetness_factor = 0.f;
+
     for (int i = 0; i < 6; i++)
         Objects.Update(false);
     // Destroy all objects

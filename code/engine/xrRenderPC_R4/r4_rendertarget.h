@@ -207,6 +207,7 @@ private:
     ref_shader s_rain_drops;
     ref_geom g_puddles;
     ref_shader s_puddles;
+    xr_vector<Fvector> m_puddle_points; // the corners of the puddles in view, kept between frames
 
 public:
     ref_shader s_postprocess;

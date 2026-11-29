@@ -79,7 +79,6 @@ void CLevelPuddles::Load()
 		Build(0, u32(Index.size()));
 		WaterMaterial = FindPuddleMaterial("materials\\water");
 		HumanMaterial = FindPuddleMaterial("creatures\\human");
-		BulletMaterial = FindPuddleMaterial("objects\\bullet");
 		Msg("* level.puddles: %u puddles", u32(Surfaces.size()));
 	}
 }
@@ -91,7 +90,6 @@ void CLevelPuddles::Clear()
 	Nodes.clear();
 	WaterMaterial = GAMEMTL_NONE_IDX;
 	HumanMaterial = GAMEMTL_NONE_IDX;
-	BulletMaterial = GAMEMTL_NONE_IDX;
 }
 
 void CLevelPuddles::Build(u32 First, u32 Count)
@@ -220,9 +218,4 @@ SGameMtlPair* CLevelPuddles::GetMaterialPair(u16 Material) const
 SGameMtlPair* CLevelPuddles::GetDefaultStepPair() const
 {
 	return GetMaterialPair(HumanMaterial);
-}
-
-SGameMtlPair* CLevelPuddles::GetDefaultBulletPair() const
-{
-	return GetMaterialPair(BulletMaterial);
 }

@@ -23,7 +23,6 @@ public:
 	bool Trace(const Fvector& Start, const Fvector& Direction, float Range, float Wetness, Hit& Result) const;
 	SGameMtlPair* GetMaterialPair(u16 Material) const;
 	SGameMtlPair* GetDefaultStepPair() const;
-	SGameMtlPair* GetDefaultBulletPair() const;
 
 	const xr_vector<Surface>& GetSurfaces() const { return Surfaces; }
 
@@ -51,5 +50,4 @@ private:
 	xr_vector<Node> Nodes;
 	u16 WaterMaterial = u16(-1);
 	u16 HumanMaterial = u16(-1);
-	u16 BulletMaterial = u16(-1);
 };

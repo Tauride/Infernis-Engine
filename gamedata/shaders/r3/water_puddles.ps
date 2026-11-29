@@ -66,9 +66,10 @@ float4 screen_reflection (float3 Point, float3 Reflect)
 		L		= length (Point - HitPos);
 	}
 
-	// What was found must lie behind the water and near the reflected ray.
+	// What was found must lie no nearer than the water (this also keeps the first-person weapon out)
+	// and near the reflected ray.
 	float	DeltaL	= length (HitPos) - length (Point);
-	Fade	*= step (-0.4f, DeltaL);
+	Fade	*= step (-0.1f, DeltaL);
 	float3	ToHit	= HitPos - Point;
 	float	Off		= length (ToHit - Reflect * dot (ToHit, Reflect));
 	Fade	*= saturate (2.0f - Off / (0.05f * L + 0.05f));

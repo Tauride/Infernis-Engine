@@ -1,0 +1,97 @@
+#pragma once
+#include "../../Utils/Custom2DProjector.h"
+
+// Infernis: the wet mask of a level. One image stretched over the terrain from above, three channels per pixel:
+//   red   - reflectivity: how mirror-like the spot is when fully wet
+//   green - rate: how early the spot gets wet in rain (and how late it dries)
+//   blue  - muddiness: clear film over the ground (0) or opaque mud (255)
+// The mask is kept with the scene as wet_mask.tga next to puddles.part; puddles.part holds its box and settings.
+// The preview is the mask as a tint, projected onto the mask's objects the way the details tool shows its base
+// texture.
+class CWetMask : public CCustom2DProjector
+{
+public:
+    enum EShow : u32
+    {
+        shReflectivity = 0,
+        shRate,
+        shMuddiness,
+        shResult,
+    };
+    enum
+    {
+        flDraw = (1 << 0),
+        flBlended = (1 << 1),
+    };
+
+    // How wet a spot is (0..1) at the level's wetness, by its rate channel (0..1). The game's shader is to use
+    // the same curve: rate 0 follows the level's wetness, rate 1 is wet at a twentieth of it.
+    static float LocalWetness(float wetness, float rate)
+    {
+        const float span = 1.f - 0.95f * rate;
+        const float value = wetness / span;
+        return value < 0.f ? 0.f : (value > 1.f ? 1.f : value);
+    }
+
+    CWetMask();
+    ~CWetMask();
+
+    bool HasMask() const { return m_Width > 0 && m_Height > 0 && !m_Pixels.empty(); }
+    u32 Width() const { return m_Width; }
+    u32 Height() const { return m_Height; }
+    const Fbox& Box() const { return m_Box; }
+
+    // Everything, the stash included: a new or another scene.
+    void Reset();
+    // The scene is being unloaded. The pixels are set aside: an undo step reloads the tool from a stream that
+    // carries the settings only, and takes them back.
+    void Unload();
+
+    bool Create(float pixel_size);
+    bool Import(const char* file_name);
+    void Remove();
+
+    void OnFrame();
+    void RenderPreview();
+    void OnDeviceCreate();
+    void OnDeviceDestroy();
+    void OnObjectRemove(CCustomObject* object);
+    void InvalidatePreview() { m_PreviewDirty = true; }
+
+    // puddles.part, text form. The pixels are read from and written to wet_mask.tga in the same folder.
+    void LoadLTX(CInifile& ini);
+    void SaveLTX(CInifile& ini);
+    // The settings alone: undo steps and the scene's binary form.
+    void LoadStream(IReader& F);
+    void SaveStream(IWriter& F);
+
+    Flags32 m_Flags;
+    u32 m_Show;
+    float m_PreviewWetness;
+    float m_PixelSize;
+    u32 m_MudColor;
+
+private:
+    bool CollectObjects(ObjectList& objects, Fbox& box);
+    void ResolveObjects(ObjectList& objects);
+    void RebuildPreview();
+    void DestroyPreview();
+    void TakeStash();
+
+    xr_vector<u8> m_Pixels; // 3 bytes a pixel: reflectivity, rate, muddiness. Row 0 is the far (max Z) edge.
+    u32 m_Width;
+    u32 m_Height;
+    Fbox m_Box;
+    xr_vector<shared_str> m_ObjectNames;
+
+    xr_vector<u8> m_Stash;
+    u32 m_StashWidth;
+    u32 m_StashHeight;
+    bool m_StashFileDirty;
+
+    ref_texture m_PreviewTexture;
+    IDirect3DTexture9* m_PreviewSurface;
+    bool m_PreviewDirty;
+    bool m_MeshDirty;
+    bool m_FileDirty;
+};

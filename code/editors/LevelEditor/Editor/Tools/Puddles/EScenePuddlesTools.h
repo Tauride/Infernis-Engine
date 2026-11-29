@@ -1,5 +1,6 @@
 #pragma once
 #include "../../Entry/Puddles/puddle.h"
+#include "WetMask.h"
 
 class EScenePuddlesTool: 
 	public ESceneCustomOTool
@@ -31,10 +32,11 @@ public:
 
 	// IO
 	virtual bool   		IsNeedSave				(){return true;}
-	//virtual bool   	LoadStream            	(IReader&);
-	//virtual bool   	LoadLTX            		(CInifile&);
-	//virtual void   	SaveStream            	(IWriter&);
-	//virtual void   	SaveLTX            		(CInifile&, int id);
+	// Infernis: the wet mask is saved with the tool
+	virtual bool   		LoadStream            	(IReader&);
+	virtual bool   		LoadLTX            		(CInifile&);
+	virtual void   		SaveStream            	(IWriter&);
+	virtual void   		SaveLTX            		(CInifile&, int id);
 	//virtual bool		LoadSelection      		(IReader&);
 	//virtual void		SaveSelection      		(IWriter&);
 
@@ -45,9 +47,19 @@ public:
 	virtual void		OnRender				(int priority, bool strictB2F);
 	virtual void		AfterRender				();
 
+	// Infernis: the wet mask
+	virtual void		OnFrame					();
+	virtual void		OnDeviceCreate			();
+	virtual void		OnDeviceDestroy			();
+	virtual void		OnObjectRemove			(CCustomObject* O, bool bDeleting);
+	CWetMask			m_WetMask;
+
 	virtual void 		FillProp				(const char* pref, PropItemVec& items);
 
 	virtual CCustomObject* CreateObject			(LPVOID data, const char* name);
 private:
 	virtual void OnDrawUI();
+
+	void				OnWetMaskButtonClick	(ButtonValue* sender, bool& bDataModified, bool& bSafe);
+	void				OnWetMaskPreviewChange	(PropValue* sender);
 };

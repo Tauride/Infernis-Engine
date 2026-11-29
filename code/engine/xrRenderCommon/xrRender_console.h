@@ -194,6 +194,8 @@ enum {
     R2FLAGEXT_SUN_ZCULLING = (1 << 8),
     R2FLAGEXT_SUN_OLD = (1 << 9),
     R4FLAGEXT_DETAIL_INSTANCING = (1 << 10), // R4: grass drawn instanced (read when the renderer starts)
+    R4FLAGEXT_PUDDLES = (1 << 11),            // R4: rain puddles from level.puddles
+    R4FLAGEXT_PUDDLES_SSR = (1 << 12),        // R4: screen-space reflections on the rain puddles
 };
 
 extern ECORE_API Flags32 ps_r2_rain_drops_flags;

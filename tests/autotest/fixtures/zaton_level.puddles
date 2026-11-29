@@ -1,0 +1,10 @@
+[autotest_puddle_a]
+position = 256.24, 19.4, 550.82
+rotation = 0, 0, 0
+max_height = 0.8
+size_xz = 8, 8
+[autotest_puddle_b]
+position = 270.0, 19.4, 550.82
+rotation = 0, 0.785, 0
+max_height = 0.8
+size_xz = 3, 1

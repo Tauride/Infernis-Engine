@@ -189,6 +189,10 @@ bool SceneBuilder::MakePuddles()
         F->w_string(buff);
         RtlZeroMemory(buff, sizeof(buff));
 
+        // The game keeps the water level: of the three angles it uses the turn around the vertical axis only.
+        if (std::abs(Object->FRotation.x) > EPS_L || std::abs(Object->FRotation.z) > EPS_L)
+            ELog.Msg(mtError, "Puddle '%s' is tilted: the game ignores its pitch and roll.", Object->FName.c_str());
+
         sprintf(buff, "rotation = %0.3f, %0.3f, %0.3f", Object->FRotation.x, Object->FRotation.y, Object->FRotation.z);
         F->w_string(buff);
         RtlZeroMemory(buff, sizeof(buff));

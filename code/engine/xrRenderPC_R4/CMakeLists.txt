@@ -28,6 +28,7 @@ set(CORE_TARGET r4_rendertarget.h
                 r4_rendertarget_phase_luminance.cpp
                 r4_rendertarget_phase_occq.cpp
                 r4_rendertarget_phase_PP.cpp
+                r4_rendertarget_phase_puddles.cpp
                 r4_rendertarget_phase_rain.cpp
                 r4_rendertarget_phase_scene.cpp
                 r4_rendertarget_phase_smap_D.cpp

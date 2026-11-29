@@ -262,6 +262,8 @@ public:
 
     float wind_strength_factor;
     float wind_gust_factor;
+    // 0..1, how wet the ground is: grows while it rains, dries afterwards. Rain puddles fill by it.
+    float wetness_factor = 0.f;
 
     // wind blast params
     float wind_blast_strength;

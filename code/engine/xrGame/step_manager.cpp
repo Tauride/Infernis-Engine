@@ -148,6 +148,31 @@ void CStepManager::on_animation_start(MotionID motion_id, CBlend* blend) {
     VERIFY(m_blend);
 }
 
+// Infernis: a foot set down in a filled rain puddle (level.puddles) steps in water. The puddle's surface must
+// stand above the ground the object is on, and no more than a metre above it.
+static bool puddle_step(CEntityAlive* object, const Fvector& foot, SGameMtlPair*& pair,
+                        Fvector& position) {
+    const float wetness = Level().GetPuddleWetness();
+    if (wetness <= 0.f)
+        return false;
+
+    const CLevelPuddles& puddles = Level().Puddles;
+    Fvector start;
+    start.set(foot.x, object->Position().y + 1.f, foot.z);
+    CLevelPuddles::Hit surface;
+    if (!puddles.Trace(start, Fvector().set(0.f, -1.f, 0.f), 0.99f, wetness, surface))
+        return false;
+
+    SGameMtlPair* own = puddles.GetMaterialPair(object->material().self_material_idx());
+    SGameMtlPair* water = own && !own->StepSounds.empty() ? own : puddles.GetDefaultStepPair();
+    if (!water || water->StepSounds.empty())
+        return false;
+
+    pair = water;
+    position = surface.Position;
+    return true;
+}
+
 void CStepManager::update(bool b_hud_view) {
     START_PROFILE("Step Manager")
 
@@ -193,6 +218,11 @@ void CStepManager::update(bool b_hud_view) {
                 break;
 
             // Играть звук
+            SGameMtlPair* const ground_pair = mtl_pair;
+            Fvector splash_position;
+            const bool in_puddle = b_play && is_on_ground() &&
+                puddle_step(m_object, get_foot_position(ELegType(i)), mtl_pair, splash_position);
+
             if (b_play && is_on_ground())
                 m_step_sound.play_next(mtl_pair, m_object, m_step_info.params.step[i].power,
                                        b_hud_view);
@@ -214,11 +244,13 @@ void CStepManager::update(bool b_hud_view) {
                 Fvector::generate_orthonormal_basis(pos.k, pos.j, pos.i);
 
                 // установить позицию
-                pos.c.set(get_foot_position(ELegType(i)));
+                pos.c.set(in_puddle ? splash_position : get_foot_position(ELegType(i)));
 
                 ps->UpdateParent(pos, Fvector().set(0.f, 0.f, 0.f));
                 GamePersistent().ps_needtoplay.push_back(ps);
             }
+
+            mtl_pair = ground_pair; // the other legs pick their own
 
             // Play Camera FXs
             event_on_step();

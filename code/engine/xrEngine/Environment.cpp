@@ -517,6 +517,13 @@ void CEnvironment::OnFrame() {
     float current_weight;
     lerp(current_weight);
 
+    // Ground wetness: full after about 40 seconds of the heaviest rain, dry about 80 seconds after it stops.
+    if (CurrentEnv->rain_density > 0.f)
+        wetness_factor += CurrentEnv->rain_density * Device.fTimeDelta * 0.025f;
+    else
+        wetness_factor -= 0.0125f * Device.fTimeDelta;
+    clamp(wetness_factor, 0.f, 1.f);
+
     // The weather editor must always display the angles being edited. Outside
     // the editor, dynamic renderers use either the engine-calculated sun or
     // the interpolated weather angles according to the global extension flag.

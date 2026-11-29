@@ -1,9 +1,80 @@
 #include "stdafx.h"
 #include "EScenePuddlesTools.h"
 
+// Infernis: the Select action of the Puddles tool. With "Paint wet mask" on it is the mask's brush: a drag is one
+// stroke, Ctrl paints towards zero. Otherwise it selects, as before.
+class TUI_ControlPuddlePaint : public TUI_CustomControl
+{
+	bool	m_Painting = false;
+	bool	m_HasLast = false;
+	Fvector	m_Last;
+
+	EScenePuddlesTool* Tool() {return (EScenePuddlesTool*)parent_tool;}
+
+	void Stamp(TShiftState Shift)
+	{
+		EScenePuddlesTool* T = Tool();
+		Fvector Point;
+		if (!T->m_WetMask.PickGround(UI->m_CurrentRStart, UI->m_CurrentRDir, Point))
+			return;
+		const float Value = (Shift & ssCtrl) ? 0.f : T->m_BrushValue;
+		// a fast drag leaves the points far apart: the gap is filled, a third of the radius between dabs
+		if (m_HasLast)
+		{
+			const float Step = std::max(T->m_BrushRadius / 3.f, 0.05f);
+			const int Count = std::min(iFloor(m_Last.distance_to(Point) / Step), 256);
+			for (int i = 1; i < Count; i++)
+			{
+				Fvector Between;
+				Between.lerp(m_Last, Point, float(i) / float(Count));
+				T->m_WetMask.StrokeStamp(Between, T->m_BrushRadius, T->m_BrushHardness, Value);
+			}
+		}
+		T->m_WetMask.StrokeStamp(Point, T->m_BrushRadius, T->m_BrushHardness, Value);
+		m_Last = Point;
+		m_HasLast = true;
+		UI->RedrawScene();
+	}
+
+public:
+	TUI_ControlPuddlePaint(int st, int act, ESceneToolBase* parent) : TUI_CustomControl(st, act, parent) {}
+
+	virtual bool Start(TShiftState Shift)
+	{
+		if (!Tool()->PaintActive())
+			return TUI_CustomControl::Start(Shift);
+		m_Painting = true;
+		m_HasLast = false;
+		Tool()->m_WetMask.StrokeBegin(Tool()->m_BrushChannel);
+		Stamp(Shift);
+		return true;
+	}
+	virtual void Move(TShiftState Shift)
+	{
+		if (m_Painting)
+			Stamp(Shift);
+		else
+			TUI_CustomControl::Move(Shift);
+	}
+	virtual bool End(TShiftState Shift)
+	{
+		if (!m_Painting)
+			return TUI_CustomControl::End(Shift);
+		m_Painting = false;
+		if (Tool()->m_WetMask.StrokeEnd())
+			Scene->UndoSave(); // the step's stream carries the mask's stroke number (CWetMask::SyncStrokes)
+		return true;
+	}
+};
+
 EScenePuddlesTool::EScenePuddlesTool() :
 	ESceneCustomOTool(OBJCLASS_PUDDLES)
 {
+	m_PaintMode = false;
+	m_BrushChannel = 0;
+	m_BrushRadius = 2.f;
+	m_BrushHardness = 0.5f;
+	m_BrushValue = 1.f;
 	Clear();
 }
 
@@ -39,6 +110,36 @@ void EScenePuddlesTool::OnRender(int priority, bool strictB2F)
 	// the wet mask preview, where the details tool draws its base texture
 	if (1==priority && strictB2F)
 		m_WetMask.RenderPreview();
+
+	// the brush under the pointer: its radius, and inside it the part painted at full strength
+	if (1==priority && !strictB2F && PaintActive() && LTools->CurrentClassID()==OBJCLASS_PUDDLES)
+	{
+		Fvector Start, Direction, Point;
+		UI->CurrentView().m_Camera.MouseRayFromPoint(Start, Direction, UI->GetRenderMousePosition());
+		if (m_WetMask.PickGround(Start, Direction, Point))
+		{
+			RCache.set_xform_world	(Fidentity);
+			EDevice->SetShader		(EDevice->m_WireShader);
+			const int Segments = 48;
+			const float Radii[2] = {m_BrushRadius, m_BrushRadius * m_BrushHardness};
+			const u32 Colors[2] = {0xffffffff, 0xff80c0ff};
+			for (int c = 0; c < 2; c++)
+			{
+				if (Radii[c] < 0.05f)
+					continue;
+				Fvector Previous;
+				for (int i = 0; i <= Segments; i++)
+				{
+					const float Angle = PI_MUL_2 * float(i) / float(Segments);
+					Fvector Next;
+					Next.set(Point.x + Radii[c] * std::cos(Angle), Point.y + 0.1f, Point.z + Radii[c] * std::sin(Angle));
+					if (i)
+						DU_impl.DrawLine(Previous, Next, Colors[c]);
+					Previous = Next;
+				}
+			}
+		}
+	}
 }
 
 void EScenePuddlesTool::OnFrame()
@@ -200,6 +301,10 @@ bool EScenePuddlesTool::Validate(bool full_test)
 void EScenePuddlesTool::CreateControls()
 {
 	inherited::CreateDefaultControls(estDefault);
+	// Infernis: the Select action doubles as the wet mask's brush; the panel has its settings
+	AddControl(new TUI_ControlPuddlePaint(estDefault, etaSelect, this));
+	pForm = new UIPuddlesTool();
+	((UIPuddlesTool*)pForm)->ParentTools = this;
 }
  
 void EScenePuddlesTool::RemoveControls()

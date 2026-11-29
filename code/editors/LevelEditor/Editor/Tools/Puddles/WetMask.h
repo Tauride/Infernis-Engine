@@ -1,5 +1,7 @@
 #pragma once
 #include "../../Utils/Custom2DProjector.h"
+#include <deque>
+#include <unordered_map>
 
 // Infernis: the wet mask of a level. One image stretched over the terrain from above, three channels per pixel:
 //   red   - reflectivity: how mirror-like the spot is when fully wet
@@ -61,6 +63,15 @@ public:
     void OnObjectRemove(CCustomObject* object);
     void InvalidatePreview() { m_PreviewDirty = true; }
 
+    // The brush. A stroke is StrokeBegin, a StrokeStamp for every place the brush passes, StrokeEnd.
+    bool PickGround(const Fvector& start, const Fvector& direction, Fvector& point);
+    void StrokeBegin(u32 channel);
+    void StrokeStamp(const Fvector& point, float radius, float hardness, float value);
+    bool StrokeEnd();
+    u32 StrokeSerial() const { return m_StrokeSerial; }
+    // a pixel's three channels, for checks
+    const u8* Pixel(u32 x, u32 y) const { return m_Pixels.data() + (size_t(y) * m_Width + x) * 3; }
+
     // puddles.part, text form. The pixels are read from and written to wet_mask.tga in the same folder.
     void LoadLTX(CInifile& ini);
     void SaveLTX(CInifile& ini);
@@ -89,6 +100,27 @@ private:
     bool CollectObjects(ObjectList& objects, Fbox& box);
     void ResolveObjects(ObjectList& objects);
     void RebuildPreview();
+    void BuildPreviewPixels(u32 px0, u32 py0, u32 px1, u32 py1);
+    void UpdatePreview(u32 x0, u32 y0, u32 x1, u32 y1);
+
+    struct SStrokePixel
+    {
+        u8 before;   // the value when the stroke began
+        u8 strength; // the strongest brush weight that touched it, 0..255
+    };
+    struct SStrokeChange
+    {
+        u32 index;
+        u8 before;
+        u8 after;
+    };
+    struct SStroke
+    {
+        u32 channel;
+        xr_vector<SStrokeChange> pixels;
+    };
+    void ApplyStroke(const SStroke& stroke, bool forward);
+    void SyncStrokes(u32 serial);
     void DestroyPreview();
     void TakeStash();
 
@@ -102,10 +134,24 @@ private:
     u32 m_StashWidth;
     u32 m_StashHeight;
     bool m_StashFileDirty;
+    SSettings m_StashSettings;
 
     ref_texture m_PreviewTexture;
     IDirect3DTexture9* m_PreviewSurface;
     bool m_PreviewDirty;
     bool m_MeshDirty;
     bool m_FileDirty;
+    u32 m_PreviewFactor; // mask pixels to a preview pixel, each way
+
+    ObjectList m_PickObjects; // the mask's objects, for the brush's ray
+    bool m_PickDirty;
+
+    bool m_StrokeActive;
+    u32 m_StrokeChannel;
+    std::unordered_map<u32, SStrokePixel> m_StrokePixels;
+    // The mask's own undo list. The scene's undo steps do not hold the pixels; each holds the number of strokes
+    // the mask had (m_StrokeSerial), and going to a step replays this list to that number.
+    std::deque<SStroke> m_UndoStrokes;
+    std::deque<SStroke> m_RedoStrokes;
+    u32 m_StrokeSerial;
 };

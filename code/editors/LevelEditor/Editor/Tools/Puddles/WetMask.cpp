@@ -8,7 +8,9 @@ const char* const MaskFileName = "wet_mask.tga";
 const char* const MaskSection = "wet_mask";
 const u32 PreviewMaxSide = 4096;
 const u32 MaskMaxSide = 16384;
-const u32 StreamVersion = 1;
+const u32 StreamVersion = 2;
+const u32 StrokeUndoLimit = 64;               // strokes kept for undo
+const size_t StrokeUndoPixels = 16 * 1024 * 1024; // and their pixels in all
 
 #pragma pack(push, 1)
 struct TgaHeader
@@ -204,6 +206,11 @@ CWetMask::CWetMask()
     m_StashWidth = 0;
     m_StashHeight = 0;
     m_StashFileDirty = false;
+    m_PreviewFactor = 1;
+    m_StrokeActive = false;
+    m_StrokeChannel = 0;
+    m_StrokeSerial = 0;
+    m_PickDirty = true;
     Reset();
 }
 
@@ -219,6 +226,10 @@ void CWetMask::Reset()
     m_Stash.shrink_to_fit();
     m_StashWidth = 0;
     m_StashHeight = 0;
+    // the strokes belong to the pixels that are gone
+    m_UndoStrokes.clear();
+    m_RedoStrokes.clear();
+    m_StrokeSerial = 0;
 }
 
 void CWetMask::Unload()
@@ -229,6 +240,7 @@ void CWetMask::Unload()
         m_StashWidth = m_Width;
         m_StashHeight = m_Height;
         m_StashFileDirty = m_FileDirty;
+        m_StashSettings = Settings();
     }
     m_Pixels.clear();
     m_Pixels.shrink_to_fit();
@@ -246,6 +258,10 @@ void CWetMask::Unload()
     m_PreviewDirty = true;
     m_MeshDirty = true;
     m_FileDirty = false;
+    m_PickDirty = true;
+    m_PickObjects.clear();
+    m_StrokeActive = false;
+    m_StrokePixels.clear();
 
     DestroyPreview();
     CCustom2DProjector::Clear();
@@ -270,6 +286,7 @@ void CWetMask::TakeStash()
     m_Width = m_StashWidth;
     m_Height = m_StashHeight;
     m_FileDirty = m_StashFileDirty; // the pixels are the ones set aside, saved or not as they were
+    Settings(m_StashSettings);
     m_Stash.clear();
     m_Stash.shrink_to_fit();
     m_StashWidth = 0;
@@ -405,6 +422,7 @@ void CWetMask::Refresh()
 {
     m_PreviewDirty = true;
     m_MeshDirty = true;
+    m_PickDirty = true;
 }
 
 void CWetMask::OnObjectRemove(CCustomObject* object)
@@ -414,7 +432,11 @@ void CWetMask::OnObjectRemove(CCustomObject* object)
     // the mesh holds the object's faces; the name stays, so an undo step finds the object again
     for (const shared_str& name : m_ObjectNames)
         if (0 == xr_strcmp(name.c_str(), object->GetName()))
+        {
             m_MeshDirty = true;
+            m_PickDirty = true;
+            m_PickObjects.clear();
+        }
 }
 
 void CWetMask::OnDeviceCreate()
@@ -465,19 +487,10 @@ void CWetMask::RenderPreview()
     Render(m_Flags.is(flBlended));
 }
 
-// The mask as a tint, at most PreviewMaxSide pixels a side. A preview pixel takes the strongest mask pixel
-// under it, so a thin stroke is not lost on a large level.
-void CWetMask::RebuildPreview()
+// The preview's pixels [px0, px1) x [py0, py1) from the mask.
+void CWetMask::BuildPreviewPixels(u32 px0, u32 py0, u32 px1, u32 py1)
 {
-    const u32 factor = std::max(1u, (std::max(m_Width, m_Height) + PreviewMaxSide - 1) / PreviewMaxSide);
-    const u32 preview_w = (m_Width + factor - 1) / factor;
-    const u32 preview_h = (m_Height + factor - 1) / factor;
-
-    const bool resized = preview_w != w || preview_h != h || !m_PreviewSurface;
-    w = preview_w;
-    h = preview_h;
-    data.resize(size_t(w) * h);
-
+    const u32 factor = m_PreviewFactor;
     const u32 mud_r = color_get_R(m_MudColor), mud_g = color_get_G(m_MudColor), mud_b = color_get_B(m_MudColor);
     const bool blended = !!m_Flags.is(flBlended);
 
@@ -486,10 +499,10 @@ void CWetMask::RebuildPreview()
     for (u32 i = 0; i < 256; i++)
         local[i] = LocalWetness(m_PreviewWetness, float(i) / 255.f);
 
-    for (u32 py = 0; py < h; py++)
+    for (u32 py = py0; py < py1; py++)
     {
         const u32 y0 = py * factor, y1 = std::min(y0 + factor, m_Height);
-        for (u32 px = 0; px < w; px++)
+        for (u32 px = px0; px < px1; px++)
         {
             const u32 x0 = px * factor, x1 = std::min(x0 + factor, m_Width);
             u32 reflect = 0, rate = 0, mud = 0;
@@ -530,6 +543,220 @@ void CWetMask::RebuildPreview()
             data[size_t(py) * w + px] = color_rgba(r, g, b, a);
         }
     }
+}
+
+// A part of the mask changed (a brush stamp, an undone stroke): that part of the preview alone is made again.
+void CWetMask::UpdatePreview(u32 x0, u32 y0, u32 x1, u32 y1)
+{
+    if (!Valid() || !m_PreviewSurface || m_PreviewDirty)
+    {
+        m_PreviewDirty = true; // no preview yet, or a whole one is due anyway
+        return;
+    }
+    const u32 px0 = x0 / m_PreviewFactor, py0 = y0 / m_PreviewFactor;
+    const u32 px1 = std::min(w, (x1 + m_PreviewFactor - 1) / m_PreviewFactor);
+    const u32 py1 = std::min(h, (y1 + m_PreviewFactor - 1) / m_PreviewFactor);
+    if (px0 >= px1 || py0 >= py1)
+        return;
+    BuildPreviewPixels(px0, py0, px1, py1);
+
+    RECT area = {LONG(px0), LONG(py0), LONG(px1), LONG(py1)};
+    D3DLOCKED_RECT rect;
+    if (SUCCEEDED(m_PreviewSurface->LockRect(0, &rect, &area, 0)))
+    {
+        for (u32 y = py0; y < py1; y++)
+            CopyMemory((u8*)rect.pBits + size_t(y - py0) * rect.Pitch, data.data() + size_t(y) * w + px0,
+                       size_t(px1 - px0) * 4);
+        m_PreviewSurface->UnlockRect(0);
+        m_PreviewSurface->GenerateMipSubLevels();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The brush
+
+// Where a ray meets the mask's objects (the terrain).
+bool CWetMask::PickGround(const Fvector& start, const Fvector& direction, Fvector& point)
+{
+    if (!HasMask())
+        return false;
+    if (m_PickDirty)
+    {
+        m_PickDirty = false;
+        ResolveObjects(m_PickObjects);
+    }
+    float distance = flt_max;
+    bool hit = false;
+    for (CCustomObject* object : m_PickObjects)
+    {
+        float object_distance = distance;
+        if (object->RayPick(object_distance, start, direction) && object_distance < distance)
+        {
+            distance = object_distance;
+            hit = true;
+        }
+    }
+    if (hit)
+        point.mad(start, direction, distance);
+    return hit;
+}
+
+void CWetMask::StrokeBegin(u32 channel)
+{
+    m_StrokeActive = HasMask() && channel < 3;
+    m_StrokeChannel = channel;
+    m_StrokePixels.clear();
+}
+
+// One dab of the brush at a point of the level. Within a stroke a pixel moves from the value it had before the
+// stroke towards 'value', by the strongest brush weight that has touched it: dabs that overlap along a stroke
+// do not pile up, and a soft edge stays soft however slowly the brush is dragged.
+void CWetMask::StrokeStamp(const Fvector& point, float radius, float hardness, float value)
+{
+    if (!m_StrokeActive || radius <= 0.f)
+        return;
+    clamp(hardness, 0.f, 0.99f);
+    clamp(value, 0.f, 1.f);
+    const float target = value * 255.f;
+
+    const float size_x = m_Box.max.x - m_Box.min.x, size_z = m_Box.max.z - m_Box.min.z;
+    const float center_x = (point.x - m_Box.min.x) / size_x * float(m_Width);
+    const float center_y = (1.f - (point.z - m_Box.min.z) / size_z) * float(m_Height);
+    const float radius_x = radius / size_x * float(m_Width), radius_y = radius / size_z * float(m_Height);
+
+    const int x0 = std::max(0, iFloor(center_x - radius_x)), x1 = std::min(int(m_Width), iCeil(center_x + radius_x) + 1);
+    const int y0 = std::max(0, iFloor(center_y - radius_y)), y1 = std::min(int(m_Height), iCeil(center_y + radius_y) + 1);
+    if (x0 >= x1 || y0 >= y1)
+        return;
+
+    for (int y = y0; y < y1; y++)
+    {
+        const float dy = (float(y) + 0.5f - center_y) / radius_y;
+        for (int x = x0; x < x1; x++)
+        {
+            const float dx = (float(x) + 0.5f - center_x) / radius_x;
+            const float distance = std::sqrt(dx * dx + dy * dy);
+            if (distance >= 1.f)
+                continue;
+            float weight = distance <= hardness ? 1.f : (1.f - distance) / (1.f - hardness);
+            weight = weight * weight * (3.f - 2.f * weight); // smooth shoulder
+            const u8 strength = u8(iFloor(weight * 255.f + 0.5f));
+            if (!strength)
+                continue;
+
+            const u32 index = u32(y) * m_Width + u32(x);
+            u8& pixel = m_Pixels[size_t(index) * 3 + m_StrokeChannel];
+            auto it = m_StrokePixels.find(index);
+            if (it == m_StrokePixels.end())
+                it = m_StrokePixels.emplace(index, SStrokePixel{pixel, 0}).first;
+            if (strength <= it->second.strength)
+                continue;
+            it->second.strength = strength;
+            const float before = float(it->second.before);
+            pixel = u8(iFloor(before + (target - before) * (float(strength) / 255.f) + 0.5f));
+        }
+    }
+    UpdatePreview(u32(x0), u32(y0), u32(x1), u32(y1));
+}
+
+// The stroke is over. True if it changed the mask: it is then the newest step of the mask's own undo list, and
+// the caller records a scene undo step, whose stream carries the stroke's number.
+bool CWetMask::StrokeEnd()
+{
+    if (!m_StrokeActive)
+        return false;
+    m_StrokeActive = false;
+
+    SStroke stroke;
+    stroke.channel = m_StrokeChannel;
+    for (const auto& [index, touched] : m_StrokePixels)
+    {
+        const u8 after = m_Pixels[size_t(index) * 3 + m_StrokeChannel];
+        if (after != touched.before)
+            stroke.pixels.push_back({index, touched.before, after});
+    }
+    m_StrokePixels.clear();
+    if (stroke.pixels.empty())
+        return false;
+
+    m_RedoStrokes.clear();
+    m_UndoStrokes.push_back(std::move(stroke));
+    m_StrokeSerial++;
+    m_FileDirty = true;
+
+    // the oldest strokes go once the list is long or heavy; the scene's own undo depth is far below the limit
+    size_t pixels = 0;
+    for (const SStroke& kept : m_UndoStrokes)
+        pixels += kept.pixels.size();
+    while (m_UndoStrokes.size() > 1 && (m_UndoStrokes.size() > StrokeUndoLimit || pixels > StrokeUndoPixels))
+    {
+        pixels -= m_UndoStrokes.front().pixels.size();
+        m_UndoStrokes.pop_front();
+    }
+    return true;
+}
+
+void CWetMask::ApplyStroke(const SStroke& stroke, bool forward)
+{
+    u32 x0 = m_Width, y0 = m_Height, x1 = 0, y1 = 0;
+    for (const SStrokeChange& change : stroke.pixels)
+    {
+        m_Pixels[size_t(change.index) * 3 + stroke.channel] = forward ? change.after : change.before;
+        const u32 x = change.index % m_Width, y = change.index / m_Width;
+        x0 = std::min(x0, x);
+        y0 = std::min(y0, y);
+        x1 = std::max(x1, x + 1);
+        y1 = std::max(y1, y + 1);
+    }
+    m_FileDirty = true;
+    if (x0 < x1 && y0 < y1)
+        UpdatePreview(x0, y0, x1, y1);
+}
+
+// The scene went to another undo step, whose stream says how many strokes the mask had then: strokes are
+// taken back or put again until the mask is at that number.
+void CWetMask::SyncStrokes(u32 serial)
+{
+    while (m_StrokeSerial > serial && !m_UndoStrokes.empty())
+    {
+        ApplyStroke(m_UndoStrokes.back(), false);
+        m_RedoStrokes.push_back(std::move(m_UndoStrokes.back()));
+        m_UndoStrokes.pop_back();
+        m_StrokeSerial--;
+    }
+    while (m_StrokeSerial < serial && !m_RedoStrokes.empty())
+    {
+        ApplyStroke(m_RedoStrokes.back(), true);
+        m_UndoStrokes.push_back(std::move(m_RedoStrokes.back()));
+        m_RedoStrokes.pop_back();
+        m_StrokeSerial++;
+    }
+    if (m_StrokeSerial != serial)
+    {
+        ELog.Msg(mtError, "Wet mask: this undo step is %d stroke(s) away from what is kept; the mask stays as it is.",
+                 int(serial) - int(m_StrokeSerial));
+        // count from here: later steps are told apart by their distance from this one
+        m_StrokeSerial = serial;
+        m_UndoStrokes.clear();
+        m_RedoStrokes.clear();
+    }
+}
+
+// The mask as a tint, at most PreviewMaxSide pixels a side. A preview pixel takes the strongest mask pixel
+// under it, so a thin stroke is not lost on a large level.
+void CWetMask::RebuildPreview()
+{
+    const u32 factor = std::max(1u, (std::max(m_Width, m_Height) + PreviewMaxSide - 1) / PreviewMaxSide);
+    const u32 preview_w = (m_Width + factor - 1) / factor;
+    const u32 preview_h = (m_Height + factor - 1) / factor;
+
+    const bool resized = preview_w != w || preview_h != h || !m_PreviewSurface;
+    w = preview_w;
+    h = preview_h;
+    data.resize(size_t(w) * h);
+
+    m_PreviewFactor = factor;
+    BuildPreviewPixels(0, 0, w, h);
 
     if (resized)
     {
@@ -673,6 +900,7 @@ void CWetMask::SaveStream(IWriter& F)
     F.w_u32(m_Flags.get());
     F.w_u32(m_Show);
     F.w_float(m_PreviewWetness);
+    F.w_u32(m_StrokeSerial);
     F.w_u32(u32(m_ObjectNames.size()));
     for (const shared_str& object_name : m_ObjectNames)
         F.w_stringZ(object_name);
@@ -697,9 +925,11 @@ void CWetMask::LoadStream(IReader& F)
     F.r_fvector3(m_Box.max);
     m_PixelSize = F.r_float();
     m_MudColor = F.r_u32();
-    m_Flags.assign(F.r_u32());
-    m_Show = F.r_u32();
-    m_PreviewWetness = F.r_float();
+    // How the mask is shown is not part of an undo step: the view stays as the user has it now (TakeStash).
+    F.r_u32();
+    F.r_u32();
+    F.r_float();
+    const u32 serial = F.r_u32();
     const u32 count = F.r_u32();
     for (u32 i = 0; i < count; i++)
     {
@@ -709,4 +939,5 @@ void CWetMask::LoadStream(IReader& F)
     }
     clamp(m_Show, u32(shReflectivity), u32(shResult));
     clamp(m_PreviewWetness, 0.f, 1.f);
+    SyncStrokes(serial);
 }

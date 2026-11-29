@@ -54,6 +54,14 @@ public:
 	virtual void		OnObjectRemove			(CCustomObject* O, bool bDeleting);
 	CWetMask			m_WetMask;
 
+	// Infernis: the wet mask's brush (the panel sets it, the Select action paints with it)
+	bool				m_PaintMode;
+	u32					m_BrushChannel;		// 0 reflectivity, 1 rate, 2 muddiness
+	float				m_BrushRadius;		// metres
+	float				m_BrushHardness;	// 0 soft .. 1 hard edge
+	float				m_BrushValue;		// what the brush paints towards, 0..1
+	bool				PaintActive				() const {return m_PaintMode && m_WetMask.HasMask();}
+
 	virtual void 		FillProp				(const char* pref, PropItemVec& items);
 
 	virtual CCustomObject* CreateObject			(LPVOID data, const char* name);

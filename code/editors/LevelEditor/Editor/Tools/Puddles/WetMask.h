@@ -42,6 +42,14 @@ public:
     u32 Width() const { return m_Width; }
     u32 Height() const { return m_Height; }
     const Fbox& Box() const { return m_Box; }
+    // the objects the mask lies on, for display
+    xr_string ObjectsText() const
+    {
+        xr_string text;
+        for (const shared_str& name : m_ObjectNames)
+            text.append(text.empty() ? "" : ", ").append(name.c_str());
+        return text;
+    }
 
     // Everything, the stash included: a new or another scene.
     void Reset();

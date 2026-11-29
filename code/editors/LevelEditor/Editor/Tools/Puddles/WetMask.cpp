@@ -297,18 +297,18 @@ void CWetMask::TakeStash()
 
 bool CWetMask::CollectObjects(ObjectList& objects, Fbox& box)
 {
+    // The terrain is what the Detail Objects tool's snap list holds, on a level that has details. The selection
+    // is only the fallback: whatever happens to be selected is rarely the terrain.
     objects.clear();
-    Scene->GetQueryObjects(objects, OBJCLASS_SCENEOBJECT, 1, 1, -1);
+    ESceneToolBase* details = Scene->GetTool(OBJCLASS_DO);
+    ObjectList* snap = details ? details->GetSnapList() : nullptr;
+    if (snap)
+        objects = *snap;
+    if (objects.empty())
+        Scene->GetQueryObjects(objects, OBJCLASS_SCENEOBJECT, 1, 1, -1);
     if (objects.empty())
     {
-        ESceneToolBase* details = Scene->GetTool(OBJCLASS_DO);
-        ObjectList* snap = details ? details->GetSnapList() : nullptr;
-        if (snap)
-            objects = *snap;
-    }
-    if (objects.empty())
-    {
-        ELog.DlgMsg(mtError, "Wet mask: select the terrain object first (or give the Detail Objects tool a snap list).");
+        ELog.DlgMsg(mtError, "Wet mask: the Detail Objects tool has no snap list. Select the terrain object and try again.");
         return false;
     }
 
@@ -371,8 +371,8 @@ bool CWetMask::Create(float pixel_size)
         m_ObjectNames.push_back(object->GetName());
     m_FileDirty = true;
 
-    ELog.Msg(mtInformation, "Wet mask: %u x %u pixels created over %d object(s), %.0f MB.", width, height,
-             int(objects.size()), float(m_Pixels.size()) / (1024.f * 1024.f));
+    ELog.Msg(mtInformation, "Wet mask: %u x %u pixels created over %d object(s), the first '%s', %.0f MB.", width,
+             height, int(objects.size()), objects.front()->GetName(), float(m_Pixels.size()) / (1024.f * 1024.f));
     return true;
 }
 

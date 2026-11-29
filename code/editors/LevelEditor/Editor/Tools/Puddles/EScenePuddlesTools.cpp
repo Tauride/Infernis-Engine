@@ -283,6 +283,7 @@ void EScenePuddlesTool::FillProp(const char* pref, PropItemVec& items)
 		const Fbox& box = m_WetMask.Box();
 		sprintf(size, "%u x %u pixels over %.0f x %.0f m", m_WetMask.Width(), m_WetMask.Height(), box.max.x - box.min.x, box.max.z - box.min.z);
 		PHelper().CreateCaption(items, PrepareKey(pref, "Wet mask\\Size"), size);
+		PHelper().CreateCaption(items, PrepareKey(pref, "Wet mask\\Objects"), m_WetMask.ObjectsText().c_str());
 
 		PropValue* P;
 		P = PHelper().CreateColor(items, PrepareKey(pref, "Wet mask\\Mud colour"), &m_WetMask.m_MudColor);

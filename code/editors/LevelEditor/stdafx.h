@@ -163,6 +163,7 @@
 #include "UI/Tools/UIObjectTool.h"
 #include "UI/Tools/UIParticlesTool.h"
 #include "UI/Tools/UIPortalTool.h"
+#include "UI/Tools/UIPuddlesTool.h"
 #include "UI/Tools/UISectorTool.h"
 #include "UI/Tools/UIShapeTool.h"
 #include "UI/Tools/UISpawnTool.h"

@@ -470,8 +470,13 @@ bool ignore_name(const char* _name) {
 // be interpolated by FindNextFile()
 
 bool ignore_path(const char* _path) {
+    // FILE_FLAG_BACKUP_SEMANTICS: without it a folder cannot be opened, and every folder was
+    // taken for a name that does not exist. A checked rescan of a path with sub-folders
+    // (the options' sound tab lists $game_sounds$) then dropped all loose files below it
+    // from the index.
     HANDLE h = CreateFile(_path, 0, 0, NULL, OPEN_EXISTING,
-                          FILE_ATTRIBUTE_READONLY | FILE_FLAG_NO_BUFFERING, NULL);
+                          FILE_ATTRIBUTE_READONLY | FILE_FLAG_NO_BUFFERING | FILE_FLAG_BACKUP_SEMANTICS,
+                          NULL);
 
     if (h != INVALID_HANDLE_VALUE) {
         CloseHandle(h);

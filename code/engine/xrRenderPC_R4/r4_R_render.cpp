@@ -210,6 +210,41 @@ void CRender::render_menu() {
     RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
+// The sun pass (three shadow maps and a lighting pass over every pixel) is wasted where the
+// sun cannot be: deep inside a building or underground, where all of it ends as "in shadow".
+// The sun lights the outdoor sector, and through an opening the sector right behind it. So
+// the pass is needed when a sector in view is the outdoor one or has a portal to it; with
+// none in view it is skipped (r4_sun_skip_indoors). The outdoor sector is taken as the sun
+// shadows take it: the largest one. A level without sectors is all outdoors.
+// Call it after the main render_main, which fills the list of the sectors in view.
+bool CRender::SunReachesView() {
+    if (!ps_r2_ls_flags_ext.test(R4FLAGEXT_SUN_SKIP_INDOORS) || Sectors.size() < 2)
+        return true;
+
+    CSector* Outdoor = nullptr;
+    float OutdoorVolume = 0.f;
+    for (u32 it = 0; it < Sectors.size(); it++) {
+        CSector* Sector = (CSector*)Sectors[it];
+        if (!Sector->root())
+            continue;
+        const float Volume = Sector->root()->vis.box.getvolume();
+        if (Volume > OutdoorVolume) {
+            OutdoorVolume = Volume;
+            Outdoor = Sector;
+        }
+    }
+    if (!Outdoor)
+        return true;
+
+    for (u32 it = 0; it < PortalTraverser.r_sectors.size(); it++) {
+        CSector* Sector = (CSector*)PortalTraverser.r_sectors[it];
+        if (Sector == Outdoor || Sector->borders(Outdoor))
+            return true;
+    }
+    // nothing was traversed (no start sector): do not guess
+    return PortalTraverser.r_sectors.empty();
+}
+
 extern u32 g_r;
 void CRender::Render() {
     PIX_EVENT(CRender_Render);
@@ -330,6 +365,10 @@ void CRender::Render() {
     set_Recorder(NULL);
     r_pmask(true, false); // disable priority "1"
     Device.Statistic->RenderCALC.End();
+
+    // no sun pass where the sun cannot be (the sectors in view are known now)
+    if (bSUN && !SunReachesView())
+        bSUN = FALSE;
 
     BOOL split_the_scene_to_minimize_wait = FALSE;
     if (ps_r2_ls_flags.test(R2FLAG_EXP_SPLIT_SCENE))

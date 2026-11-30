@@ -4,13 +4,14 @@
 // SMAA (subpixel morphological anti-aliasing, http://www.iryoku.com/smaa/): the edges of the finished frame are
 // found and blended in three full-screen passes, as the IX-Ray engine does it. It works on the frame without
 // MSAA, where the lighting passes run once a pixel instead of once a sample: the cheap way to smooth edges at a
-// high resolution. Console: r4_smaa (with r3_msaa off).
+// high resolution. Console: r4_aa_mode st_opt_aa_smaa (the advanced video options have it); MSAA is then off,
+// from the next start of the game.
 //   1. smaa_edge:   the frame          -> where the edges are
 //   2. smaa_weight: the edges          -> how much each edge pixel blends with its neighbours
 //   3. smaa_blend:  the frame, weights -> the frame with its edges blended
 // It runs before the final combine (bloom, depth of field, distortion), which reads the result as the frame.
 
-bool CRender::SmaaEnabled() const { return !o.dx10_msaa && ps_r2_ls_flags_ext.test(R4FLAGEXT_SMAA); }
+bool CRender::SmaaEnabled() const { return !o.dx10_msaa && ps_r4_aa_mode == 1; }
 
 void CRenderTarget::phase_smaa() {
     PIX_EVENT(phase_smaa);

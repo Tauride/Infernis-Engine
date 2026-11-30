@@ -217,7 +217,7 @@ private:
     ID3DTexture2D* t_wetmask_height_surf = nullptr;
     bool m_wetmask_ready = false;
 
-    // SMAA (r4_smaa): the edges of the frame, their blending weights, the blended frame
+    // SMAA (r4_aa_mode): the edges of the frame, their blending weights, the blended frame
     ref_shader s_smaa_edge;
     ref_shader s_smaa_weight;
     ref_shader s_smaa_blend;

@@ -39,6 +39,12 @@ xr_token qsun_quality_token[] = { { "st_opt_low", 0 },
                                   { 0, 0 } };
 
 u32 ps_r3_msaa = 0; //	=	0;
+
+// DX11: the kind of anti-aliasing. MSAA is the multisampling of r3_msaa; with SMAA the frame
+// is not multisampled (whatever r3_msaa says) and its edges are smoothed afterwards.
+// The names are string table ids: the options show them.
+u32 ps_r4_aa_mode = 0;
+xr_token qaa_mode_token[] = { { "st_opt_aa_msaa", 0 }, { "st_opt_aa_smaa", 1 }, { 0, 0 } };
 xr_token qmsaa_token[] = { { "st_opt_off", 0 },
                            { "2x", 1 },
                            { "4x", 2 },
@@ -128,7 +134,7 @@ Flags32 ps_r2_ls_flags = { R2FLAG_SUN
 
 Flags32 ps_r2_ls_flags_ext = {
     /*R2FLAGEXT_SSAO_OPT_DATA |*/ R2FLAGEXT_SSAO_HALF_DATA | R2FLAGEXT_ENABLE_TESSELLATION | R4FLAGEXT_DETAIL_INSTANCING |
-    R4FLAGEXT_PUDDLES | R4FLAGEXT_PUDDLES_SSR | R4FLAGEXT_WET_MASK
+    R4FLAGEXT_PUDDLES | R4FLAGEXT_PUDDLES_SSR | R4FLAGEXT_WET_MASK | R4FLAGEXT_SUN_SKIP_INDOORS
 };
 
 float ps_r2_df_parallax_h = 0.02f;
@@ -781,7 +787,8 @@ void xrRender_initconsole() {
     CMD3(CCC_Mask, "r4_puddles", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES);
     CMD3(CCC_Mask, "r4_puddles_reflections", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES_SSR);
     CMD3(CCC_Mask, "r4_wet_mask", &ps_r2_ls_flags_ext, R4FLAGEXT_WET_MASK);
-    CMD3(CCC_Mask, "r4_smaa", &ps_r2_ls_flags_ext, R4FLAGEXT_SMAA);
+    CMD3(CCC_Token, "r4_aa_mode", &ps_r4_aa_mode, qaa_mode_token);
+    CMD3(CCC_Mask, "r4_sun_skip_indoors", &ps_r2_ls_flags_ext, R4FLAGEXT_SUN_SKIP_INDOORS);
 
     CMD4(CCC_Float, "r2_ls_depth_scale", &ps_r2_ls_depth_scale, 0.5, 1.5);
     CMD4(CCC_Float, "r2_ls_depth_bias", &ps_r2_ls_depth_bias, -0.5, +0.5);

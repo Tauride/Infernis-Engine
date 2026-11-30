@@ -23,6 +23,10 @@
     -Set 'r3_msaa st_opt_off','r2_sun off' changes settings lines in that copy, to see
     what a setting costs.
 
+    -Pack <name> shows a hidden addon pack (addons\<name> in the game folder) for the run
+    and hides it again afterwards: a pack that is kept hidden because it replaces files of
+    another one, as 20_sdk_cordon, the Cordon built by the Level Editor.
+
     -Tracy <file> records the run with the Tracy profiler (a game built with XR_TRACY):
     tracy-capture from -TracyTools (default: tools\tracy next to the sources folder; the
     same version as the client in code\3rd-party\tracy) is started before the game and
@@ -42,6 +46,7 @@ param(
     [ValidateSet('', 'r1', 'r2a', 'r2', 'r2.5', 'r3', 'r4')] [string] $Renderer = '',  # default: the one in autotest.ltx
     [switch] $UserSettings,     # the player's user.ltx as it is now, not autotest.ltx
     [string[]] $Set = @(),      # with -UserSettings: settings lines to change, e.g. 'r3_msaa st_opt_off'
+    [string] $Pack = '',        # a hidden addon pack to show for the run
     [string] $Tracy = '',       # record the run to this .tracy file
     [string] $TracyTools = ''   # default: tools\tracy next to the sources folder
 )
@@ -145,6 +150,19 @@ if ($Tracy) {
     Write-Host "Tracy capture: $Tracy"
 }
 
+# A hidden addon pack is shown for the run (the file system lists the packs at the start)
+$packItem = $null
+if ($Pack) {
+    $packPath = Join-Path $GameDir "addons\$Pack"
+    if (-not (Test-Path $packPath)) { throw "No addon pack $packPath." }
+    $packItem = Get-Item $packPath -Force
+    if ($packItem.Attributes -band [IO.FileAttributes]::Hidden) {
+        $packItem.Attributes = $packItem.Attributes -band (-bnot [IO.FileAttributes]::Hidden)
+    } else {
+        $packItem = $null   # it was not hidden: nothing to put back
+    }
+}
+
 $started = Get-Date
 try {
     $p = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $GameDir -PassThru
@@ -157,6 +175,7 @@ try {
     }
     $code = $p.ExitCode
 } finally {
+    if ($packItem) { $packItem.Attributes = $packItem.Attributes -bor [IO.FileAttributes]::Hidden }
     if ($ltxTemp) { Remove-Item $ltxTemp -ErrorAction SilentlyContinue }
     if ($capture) {
         # it ends by itself once the game is gone; a game that never connected leaves it waiting

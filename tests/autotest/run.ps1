@@ -15,6 +15,19 @@
     -Renderer r1|r2a|r2|r2.5|r3|r4 runs with another renderer: a temporary copy of
     autotest.ltx with that "renderer" line (autotest_<renderer>.ltx, deleted afterwards).
 
+    -UserSettings runs with the player's own settings instead: a temporary copy of
+    user.ltx as it is now (autotest_user.ltx, deleted afterwards), so the resolution, the
+    screen mode and the quality are what the player sees. Only the frame rate limit, the
+    FPS overlay, g_god and the key press on the load screen are set as for every run. For
+    frame times; a borderless or full screen game covers the display for the run.
+    -Set 'r3_msaa st_opt_off','r2_sun off' changes settings lines in that copy, to see
+    what a setting costs.
+
+    -Tracy <file> records the run with the Tracy profiler (a game built with XR_TRACY):
+    tracy-capture from -TracyTools (default: tools\tracy next to the sources folder; the
+    same version as the client in code\3rd-party\tracy) is started before the game and
+    writes the file when the game has quit.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\menu.cfg
 .EXAMPLE
@@ -26,7 +39,11 @@ param(
     [string] $Bin = 'bin\x64',
     [int]    $Timeout = 900,
     [string] $ExtraArgs = '',
-    [ValidateSet('', 'r1', 'r2a', 'r2', 'r2.5', 'r3', 'r4')] [string] $Renderer = ''   # default: the one in autotest.ltx
+    [ValidateSet('', 'r1', 'r2a', 'r2', 'r2.5', 'r3', 'r4')] [string] $Renderer = '',  # default: the one in autotest.ltx
+    [switch] $UserSettings,     # the player's user.ltx as it is now, not autotest.ltx
+    [string[]] $Set = @(),      # with -UserSettings: settings lines to change, e.g. 'r3_msaa st_opt_off'
+    [string] $Tracy = '',       # record the run to this .tracy file
+    [string] $TracyTools = ''   # default: tools\tracy next to the sources folder
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,7 +97,23 @@ Set-Content -Path $ltx -Value $lines -Encoding ascii
 # Another renderer: a temporary copy of the settings with that renderer
 $ltxName = 'autotest.ltx'
 $ltxTemp = $null
-if ($Renderer) {
+if ($UserSettings) {
+    # The player's settings as they are now, with the overrides of every run but the screen mode
+    if ($Renderer) { throw '-UserSettings and -Renderer cannot be combined.' }
+    $user = Join-Path $appdata 'user.ltx'
+    if (-not (Test-Path $user)) { throw "No ${user}." }
+    $ltxName = 'autotest_user.ltx'
+    $ltxTemp = Join-Path $appdata $ltxName
+    $lines = @(Get-Content $user | Where-Object { $_ -notmatch '^(keypress_on_start|rs_fps_limit|rs_show_fps|g_god) ' }) +
+        'keypress_on_start 0' + 'rs_fps_limit off' + 'rs_show_fps off'
+    # -Set: one setting changed for this run, to see what it costs
+    # (several also as one string with ';' between them: "powershell -File" passes no arrays)
+    foreach ($line in @($Set | ForEach-Object { $_ -split ';' } | Where-Object { $_.Trim() })) {
+        $name = [regex]::Escape($line.Trim().Split(' ')[0])
+        $lines = @($lines | Where-Object { $_ -notmatch "^$name " }) + $line.Trim()
+    }
+    Set-Content -Path $ltxTemp -Value $lines -Encoding ascii
+} elseif ($Renderer) {
     $ltxName = "autotest_$Renderer.ltx"
     $ltxTemp = Join-Path $appdata $ltxName
     $lines = @(Get-Content $ltx | Where-Object { $_ -notmatch '^renderer ' }) + "renderer renderer_$Renderer"
@@ -91,6 +124,23 @@ New-Item -ItemType Directory -Force (Split-Path $result) | Out-Null
 Remove-Item $result -ErrorAction SilentlyContinue
 $arguments = "-autotest $Scenario -autotest_out $result -autotest_timeout $Timeout -ltx $ltxName -nointro -i $ExtraArgs"
 Write-Host "Running: $exe $arguments"
+
+# The Tracy capture waits for the game to start, records until it quits and then writes the file
+$capture = $null
+if ($Tracy) {
+    if (-not $TracyTools) { $TracyTools = Join-Path $PSScriptRoot '..\..\..\..\tools\tracy' }
+    $captureExe = Join-Path $TracyTools 'tracy-capture.exe'
+    if (-not (Test-Path $captureExe)) { throw "No $captureExe (give the folder with -TracyTools)." }
+    $Tracy = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Tracy))
+    if ($Tracy -match ' ') { throw "The capture path may not contain spaces: $Tracy" }
+    # Started directly, not through the shell: a tool unpacked from a downloaded archive
+    # would make Start-Process wait on the "open this file?" prompt
+    $psi = New-Object System.Diagnostics.ProcessStartInfo $captureExe, "-o $Tracy -f"
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $capture = [System.Diagnostics.Process]::Start($psi)
+    Write-Host "Tracy capture: $Tracy"
+}
 
 $started = Get-Date
 try {
@@ -105,6 +155,10 @@ try {
     $code = $p.ExitCode
 } finally {
     if ($ltxTemp) { Remove-Item $ltxTemp -ErrorAction SilentlyContinue }
+    if ($capture) {
+        # it ends by itself once the game is gone; a game that never connected leaves it waiting
+        if (-not $capture.WaitForExit(120000)) { $capture.Kill() }
+    }
 }
 $secs = [int]((Get-Date) - $started).TotalSeconds
 

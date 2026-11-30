@@ -222,6 +222,7 @@ void CConsole::OnScreenResolutionChanged() {
 }
 
 void CConsole::OnRender() {
+    XR_PROFILE_ZONE("Console::OnRender");
     if (!bVisible) {
         return;
     }

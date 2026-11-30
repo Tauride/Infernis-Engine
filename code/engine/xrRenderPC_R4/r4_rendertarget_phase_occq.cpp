@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 void CRenderTarget::phase_occq() {
+    PIX_EVENT(phase_occq);
     if (!RImplementation.o.dx10_msaa)
         u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT, NULL, NULL, HW.pBaseZB);
     else

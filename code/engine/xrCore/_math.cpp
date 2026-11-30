@@ -227,7 +227,10 @@ static void set_thread_name(DWORD dwThreadID, const char* threadName) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
-void set_current_thread_name(const char* threadName) { set_thread_name(GetCurrentThreadId(), threadName); }
+void set_current_thread_name(const char* threadName) {
+    set_thread_name(GetCurrentThreadId(), threadName);
+    XR_PROFILE_THREAD_NAME(threadName);
+}
 
 void set_thread_name(const char* threadName, std::thread& thread) {
     DWORD threadId = ::GetThreadId(static_cast<HANDLE>(thread.native_handle()));

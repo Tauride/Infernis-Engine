@@ -198,6 +198,58 @@ failing step), `elapsed_s`, `frames`, `level`, `log` (the full engine log),
 - Only one game can run at a time; a running game also locks `bin\x64`, so
   builds fail while it runs.
 
+## Frame times and the Tracy profiler
+
+`perf_begin` / `perf_end` give the frame times of a part of a scenario. For numbers that
+mean what the player sees, run with the player's settings: `-UserSettings` takes `user.ltx`
+as it is now (resolution, screen mode, quality) instead of `autotest.ltx`, which is a small
+window with whatever quality it was created with. Only the frame rate limit, the FPS
+overlay, `g_god` and the key press on the load screen are set as for every run. `-Set`
+changes settings lines in that copy for one run, to see what a setting costs.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\soc_cordon_perf.cfg -UserSettings
+powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\soc_cordon_perf.cfg -UserSettings -Set 'r3_msaa st_opt_off'
+```
+
+The weather of a new game differs from run to run (rain in one, sun in the next), and so
+does what is drawn. `soc_cordon_perf.cfg` therefore sets clear weather; a scenario that
+does not set it cannot be compared between runs without a look at the pictures.
+
+To see where a frame goes, build the game with the [Tracy](https://github.com/wolfpld/tracy)
+profiler client: the CMake option `XR_TRACY` (off by default, x64 only), best in a build
+folder of its own, so the plain binaries stay as they are:
+
+```powershell
+cmake -S . -B build-tracy -G "Visual Studio 17 2022" -A x64 -DXR_TRACY=ON -DBUILD_UTILS=OFF -DOUTPUT_ROOT="$PWD\build-tracy\out"
+cmake --build build-tracy --config RelWithDebInfo
+```
+
+Copy `OpenAL32.dll` from the game's `bin\x64` into `build-tracy\out\bin\x64`, then run a
+scenario from that folder with `-Bin`, and `-Tracy <file>` to record it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\soc_cordon_perf.cfg -UserSettings `
+    -Bin ..\sources\Infernis-Engine\build-tracy\out\bin\x64 -Tracy build-tracy\soc_cordon_perf.tracy
+```
+
+- The client (`code/3rd-party/tracy`, version in its `VERSION.txt`) is compiled into
+  `xrCore.dll`. Nothing is recorded until a profiler connects (`TRACY_ON_DEMAND`), and only
+  this PC can connect (`TRACY_ONLY_LOCALHOST`, TCP port 8086). The profiler application and
+  the tools must be of the same version as the client; `-Tracy` uses `tracy-capture.exe`
+  from `tools\tracy` next to the `sources` folder (`-TracyTools` for another place).
+- Open the `.tracy` file in `tracy-profiler.exe`, or connect that to a running game instead
+  of recording. `tracy-csvexport.exe <file>` gives the zone statistics as text (`-g` for
+  the GPU zones, one line per zone).
+- Zones are made with the `XR_PROFILE_*` macros of `xrCore/xrProfiling.h`; they compile to
+  nothing without `XR_TRACY`. The renderers' `PIX_EVENT(name)` is a zone too, and on the
+  DX11 renderer also a GPU zone: the time the GPU spent on what was drawn in that scope.
+  `START_PROFILE` blocks in xrGame are zones as well.
+- The GPU zones need a context with 64 thousand timestamp queries; it is made when a
+  profiler first connects, so a game nobody profiles does not have it.
+- A connected profiler costs frame time (every GPU zone is two timestamp queries). Take
+  the frame rate from a run without `-Tracy`, and the shares of a frame from a run with it.
+
 ## Scenarios here
 
 | File | Checks | Needs |
@@ -225,6 +277,7 @@ failing step), `elapsed_s`, `frames`, `level`, `log` (the full engine log),
 | `soc_cordon_flesh.cfg` | SoC port: the tutorial flesh of the converted Cordon (`esc_suicidal_flesh`) and its scene. The flesh, its two zones and its patrol paths are in the game; the flesh is online under its story id `esc_tutorial_flesh` and stays in the bushes while the actor is away. With the actor near it gives `tutorial_flesh_start`, runs into the mincer, dies inside `esc_flesh_destroy` (dead as the game object, the server object and the death callback see it) with `tutorial_flesh_die`, and the trader's tip follows once (`tips_esc_trader_about_anomalies`), with his portrait and his words playing for the actor. Shot by the actor on its run it never takes him as an enemy and stays under script control. In a second new game the actor kills it inside the zone: no `tutorial_flesh_die`, no tip. Screenshots of the run and of the tip. Not covered: the start by a hit with the actor away, what is seen and heard (~53 s) | the SoC addon pack |
 | `soc_cordon_camps.cfg` | SoC port: the camp fires of the converted Cordon. No lamp of a SoC camp fire (`lights_camp_fire_omni_*`) is in the simulation; SoC's 11 camp fire restrictors (`camp_fire_*`) are the game's `camp_zone` objects, each at a campfire; the camp of the newbie village comes online with its camp manager running, its zone holds a point 5.6 m from the centre and not one 6 m away, and the campfire there burns. A picture of that fire at midnight: the fire must light the ground and what stands around it (on the DX11 renderer it did not before the zone light fix). People at a camp are not covered (~17 s) | the SoC addon pack |
 | `soc_cordon_village.cfg` | SoC port: the newbie village of the converted Cordon, SoC's gulag `esc_lager` as a smart terrain of the game with its people in squads. The smart has its config (`max_population` 3, `respawn_idle` 3600); on its first respawn try it makes its three start squads (`esc_lager7` and `esc_lager2`, `esc_lager4` and `esc_lager6`, `esc_lager1`, `esc_lager3` and `esc_lager5`) and counts them as its 3 novice squads. Each novice is on his job: the leaders on the two guard posts, the partners on the walkers, the three at the camp seats; online they run those sections, the three at the fire are in the village camp and `esc_lager3` carries a guitar. At night the seats of `esc_lager1` and `esc_lager5` switch to sleeping, `esc_lager3` stays. `esc_lager7` killed on his post gives `esc_lager_guard1_dead`; with his partner dead the squad is gone and the count is 2. With the actor away `esc_lager4` and `esc_lager1` are killed offline (as the surge does, no death event): the smart clears them and the post and the seat open. No respawn within the hour, a novice squad of 3 after it, and both posts and the seat are taken again; after `escape_lager_complete` an advanced squad of 2 an hour later, the novices staying at 3. The actor is invulnerable (`g_god`); run with `-ExtraArgs "-dev_mode"`. A picture of the camp by day. Not covered: the guitar and the stories themselves, what the guards say, the sleepers lying down (~115 s) | the SoC addon pack |
+| `soc_cordon_perf.cfg` | SoC port: frame times on the converted Cordon. A new game; the actor stands in Sidorovich's bunker, in the newbie village (and walks there), at the railway bridge, at the north and the south end, and the frame times are measured at each place, without the frame rate limit and the FPS overlay. A picture at each place. Run with `-UserSettings` for the player's resolution and quality, and with `-Tracy <file>` on a build with the profiler (see "Frame times and the Tracy profiler") (~95 s) | the SoC addon pack |
 | `puddles.cfg` | rain puddles on Zaton from the fixture `fixtures\zaton_level.puddles` (run it with `run_puddles.ps1`, which puts the fixture into the game as `gamedata\levels\zaton\level.puddles` for the run and removes it after): the engine reads the two puddles; pictures with the ground dry, the puddles full, half full, without reflections (`r4_puddles_reflections`) and switched off (`r4_puddles`); the actor walks through the full puddle; rain makes `level.rain_wetness()` grow. DX11 renderer. Not covered: what the steps in a puddle sound and look like (~30 s) | nothing |
 | `wet_mask.cfg` | wet ground from `level.wetmask` on the SDK-built Cordon (run it with `run_wet_mask.ps1 -Mask <file>`, which puts a mask made by the Level Editor into the hidden pack `20_sdk_cordon` for the run and removes it after): the mask is read, pictures of the newbie village dry, wet at three levels, without reflections and with `r4_wet_mask off`. DX11 renderer; the mask is not in the repository, it is made from a scene with a wet mask (Make Game) |
 | `pose.cfg` | the `pose` step: the actor is put at two places with two camera directions and the camera looks where the step said, also a few seconds later (~17 s). `ask_pose` needs a person and has no scenario here | nothing |

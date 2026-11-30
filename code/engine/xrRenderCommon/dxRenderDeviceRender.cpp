@@ -292,7 +292,11 @@ void dxRenderDeviceRender::End() {
     DoAsyncScreenshot();
 
 #if defined(USE_DX10) || defined(USE_DX11)
-    HW.m_pSwapChain->Present(0, 0);
+    {
+        XR_PROFILE_ZONE("Device::Present");
+        HW.m_pSwapChain->Present(0, 0);
+    }
+    PIX_GPU_COLLECT();
 #else //	USE_DX10
     CHK_DX(HW.pDevice->EndScene());
 

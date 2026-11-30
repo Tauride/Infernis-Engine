@@ -257,6 +257,7 @@ void CRender::Render() {
     ViewBase.CreateFromMatrix(visibility_transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
     View = 0;
     if (!Device.scopeLensPass && !ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC)) {
+        PIX_EVENT(HOM_RENDER);
         HOM.Enable();
         HOM.Render(ViewBase);
     } else if (Device.scopeLensPass) {
@@ -293,6 +294,8 @@ void CRender::Render() {
     // Sync point
     Device.Statistic->RenderDUMP_Wait_S.Begin();
     if (1) {
+        // the CPU waits here until the GPU has finished an earlier frame
+        XR_PROFILE_ZONE("SYNC_POINT_WAIT");
         CTimer T;
         T.Start();
         BOOL result = FALSE;
@@ -337,12 +340,22 @@ void CRender::Render() {
         PIX_EVENT(DEFER_PART0_NO_SPLIT);
         // level, DO NOT SPLIT
         Target->phase_scene_begin();
-        if (!Device.scopeLensPass)
+        if (!Device.scopeLensPass) {
+            PIX_EVENT(GBUFFER_HUD);
             r_dsgraph_render_hud();
-        r_dsgraph_render_graph(0);
-        r_dsgraph_render_lods(true, true);
-        if (Details)
+        }
+        {
+            PIX_EVENT(GBUFFER_GRAPH);
+            r_dsgraph_render_graph(0);
+        }
+        {
+            PIX_EVENT(GBUFFER_LODS);
+            r_dsgraph_render_lods(true, true);
+        }
+        if (Details) {
+            PIX_EVENT(GBUFFER_DETAILS);
             Details->Render();
+        }
         Target->phase_scene_end();
     } else {
         PIX_EVENT(DEFER_PART0_SPLIT);
@@ -557,6 +570,7 @@ bool CRender::CaptureScopeLens() {
 }
 
 void CRender::render_forward() {
+    PIX_EVENT(render_forward);
     VERIFY(0 == mapDistort.size());
     RImplementation.o.distortion = RImplementation.o.distortion_enabled; // enable distorion
 
@@ -572,13 +586,20 @@ void CRender::render_forward() {
         mapLOD.clear();
         if (WetMaskEnabled())
             Target->phase_wetmask();                   // wet ground from the level's mask, under the forward geometry
-        r_dsgraph_render_graph(1);                     // normal level, secondary priority
+        {
+            PIX_EVENT(FORWARD_GRAPH);
+            r_dsgraph_render_graph(1);                 // normal level, secondary priority
+        }
         if (PuddlesEnabled())
             Target->phase_puddles();                   // rain puddles, drawn like the level's water
         PortalTraverser.fade_render();                 // faded-portals
         // Postprocessing uses the HUD depth/normal buffers and can reintroduce
         // the optic housing over an opaque lens. Draw sorted HUD after it.
-        r_dsgraph_render_sorted(!Device.scopeLensActive || Device.scopeLensPass);
+        {
+            PIX_EVENT(FORWARD_SORTED);
+            r_dsgraph_render_sorted(!Device.scopeLensActive || Device.scopeLensPass);
+        }
+        PIX_EVENT(ENV_RENDER_LAST);
         g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
     }
 

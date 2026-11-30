@@ -17,8 +17,12 @@ Texture2D	s_nmap;
 TextureCube	s_env0;
 TextureCube	s_env1;
 
+Texture2D	s_wetmask;			// the wet mask of the level: reflectivity, rate, muddiness
+
 float3		water_intensity;
-float4		puddle_params;		// x: screen-space reflections on
+float4		puddle_params;		// x: screen-space reflections on, y: the wetness of the level, z: the level has a wet mask
+float4		wetmask_box;		// xy: min x and z of the mask, zw: one over its size
+float4		wetmask_mud;		// rgb: the mud of the level
 
 // View-space depth of the scene at a pixel; the sky has none and counts as far away.
 float scene_depth (float2 pixel)
@@ -91,6 +95,14 @@ float4 main (vf I) : SV_Target
 
 	// The bump map's blue channel points up; a puddle is calmer than open water.
 	float3	Nw		= normalize (float3 (Navg.x * 0.35f, Navg.z, Navg.y * 0.35f));
+	// The wet mask where this point of the surface lies, if the ground under the puddle is painted. Rate is the
+	// base channel: without it the puddle keeps its own look.
+	float3	Pw		= I.v2point + eye_position;
+	float2	muv		= float2 ((Pw.x - wetmask_box.x) * wetmask_box.z, 1.0f - (Pw.z - wetmask_box.y) * wetmask_box.w);
+	float	inMask	= puddle_params.z * step (0.0f, min (min (muv.x, muv.y), min (1.0f - muv.x, 1.0f - muv.y)));
+	float4	mask	= s_wetmask.SampleLevel (smp_rtlinear, saturate (muv), 0) * inMask;
+	float	painted	= saturate (mask.g * 8.0f);
+
 	float3	v2point	= normalize (I.v2point);
 	float3	vreflect= reflect (v2point, Nw);
 
@@ -121,8 +133,16 @@ float4 main (vf I) : SV_Target
 	float3	body	= lerp (float3 (0.1f, 0.1f, 0.1f) * water_intensity.r, base.rgb, base.a) * I.c0.rgb * 2;
 	float	murk	= 1.0f - exp (-4.0f * max (waterDepth, 0.f));
 
-	float3	final	= lerp (body, reflection, fresnel);
-	float	alpha	= lerp (murk, 1.0f, fresnel);
+	// The mask on the surface: muddiness fills the water with the mud of the level and hides the bottom,
+	// reflectivity scales the mirror, and the rate decides how early in the rain the surface shows.
+	float	muddy	= mask.b * painted;
+	body	= lerp (body, wetmask_mud.rgb * I.c0.rgb * 0.8f, muddy);
+	murk	= lerp (murk, 1.0f, muddy);
+	float	mirror	= fresnel * lerp (1.0f, saturate (mask.r * 1.5f), painted);
+
+	float3	final	= lerp (body, reflection, mirror);
+	float	alpha	= lerp (murk, 1.0f, mirror);
+	alpha	*= lerp (1.0f, saturate ((puddle_params.y - (1.0f - mask.g)) / 0.25f), painted);
 
 	// The water thins out to nothing where it meets the ground.
 	alpha	*= saturate (waterDepth * 25.0f);

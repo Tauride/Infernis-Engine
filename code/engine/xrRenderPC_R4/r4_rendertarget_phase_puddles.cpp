@@ -44,7 +44,17 @@ void CRenderTarget::phase_puddles() {
 
     RCache.set_xform_world(Fidentity);
     RCache.set_Shader(s_puddles);
-    RCache.set_c("puddle_params", Reflections ? 1.f : 0.f, Wetness, 0.f, 0.f);
+    // Where a puddle stands on ground the level's wet mask marks, the mask shapes its surface too: how much it
+    // mirrors, how muddy it is, and how early it shows (water_puddles.ps).
+    const bool Masked = m_wetmask_ready && RImplementation.WetMaskEnabled();
+    RCache.set_c("puddle_params", Reflections ? 1.f : 0.f, Wetness, Masked ? 1.f : 0.f, 0.f);
+    if (Masked) {
+        const SWetMaskHeader& Header = g_pGameLevel->WetMask.GetHeader();
+        RCache.set_c("wetmask_box", Header.min_x, Header.min_z, 1.f / (Header.max_x - Header.min_x),
+                     1.f / (Header.max_z - Header.min_z));
+        RCache.set_c("wetmask_mud", float(color_get_R(Header.mud_color)) / 255.f,
+                     float(color_get_G(Header.mud_color)) / 255.f, float(color_get_B(Header.mud_color)) / 255.f, 0.f);
+    }
     RCache.set_Geometry(g_puddles);
     RCache.set_CullMode(CULL_NONE);
 

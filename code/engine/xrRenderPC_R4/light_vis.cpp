@@ -11,8 +11,15 @@ const u32 cullfragments = 4;
 // A query that the GPU has not answered after this many frames is given up
 const u32 query_frames_max = 60;
 
-// The lights that wait for the result of a query issued in an earlier frame
-static xr_vector<light*> s_waiting;
+// The lights that wait for the result of a query issued in an earlier frame. Every light's
+// destructor looks into the list, and a light can go as late as the renderer's own static
+// destruction, in whatever order the files come: so the list is made on first use and never
+// destroyed.
+static xr_vector<light*>& waiting_lights() {
+    static xr_vector<light*>* list = xr_new<xr_vector<light*>>();
+    return *list;
+}
+#define s_waiting waiting_lights()
 
 void light::vis_forget() {
     if (vis.pending && vis.query_gen == RImplementation.HWOCC.occq_generation())

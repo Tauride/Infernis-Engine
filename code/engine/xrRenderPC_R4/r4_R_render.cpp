@@ -220,6 +220,10 @@ void CRender::render_menu() {
 bool CRender::SunReachesView() {
     if (!ps_r2_ls_flags_ext.test(R4FLAGEXT_SUN_SKIP_INDOORS) || Sectors.size() < 2)
         return true;
+    // render_main traverses the sectors only when the camera's sector is known; without
+    // that the list is another traversal's (a light's sub-space)
+    if (!pLastSector)
+        return true;
 
     CSector* Outdoor = nullptr;
     float OutdoorVolume = 0.f;

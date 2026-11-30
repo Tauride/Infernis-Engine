@@ -122,14 +122,20 @@ function options_dialog:SetCurrentValues()
 end
 
 -- SMAA smooths a frame that is not multisampled: while it is selected (DX11 only, renderer
--- id 5; token id 1 = SMAA) the MSAA list shows "off" and is locked. Off is what gets saved.
+-- id 5; token id 1 = SMAA) the MSAA list shows "off" and is locked. Only what the list shows
+-- changes: the engine does not multisample with SMAA whatever r3_msaa says, so the setting
+-- itself stays as it is and does not count as changed. Back on MSAA the list shows it again.
 function options_dialog:UpdateAAControls()
 	if not (self.combo_aa_mode and self.combo_msaa) then
 		return
 	end
 	local smaa = self.combo_renderer:CurrentID() == 5 and self.combo_aa_mode:CurrentID() == 1
-	if smaa and self.combo_msaa:CurrentID() ~= 0 then
-		self.combo_msaa:SetCurrentIdx(0)
+	if smaa then
+		self.combo_msaa:SetText(game.translate_string("st_opt_off"))
+		self.msaa_locked = true
+	elseif self.msaa_locked then
+		self.combo_msaa:SetCurrentOptValue()
+		self.msaa_locked = false
 	end
 	self.combo_msaa:Enable(not smaa)
 end

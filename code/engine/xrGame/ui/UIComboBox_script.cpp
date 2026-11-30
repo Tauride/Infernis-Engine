@@ -28,8 +28,6 @@ void CUIComboBox::script_register(lua_State* L) {
                   .def("SetText", &CUIComboBox::SetText)
                   .def("ClearList", &CUIComboBox::ClearList)
                   .def("SetCurrentOptValue", &CUIComboBox::SetCurrentOptValue)
-                  // selects the n-th item of the list, as a click on it does
-                  .def("SetCurrentIdx", &CUIComboBox::SetItemIDX)
 
     ];
 }

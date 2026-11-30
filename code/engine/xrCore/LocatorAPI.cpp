@@ -485,6 +485,17 @@ bool ignore_path(const char* _path) {
         return true;
 }
 
+// The probe of ignore_path is for names the ANSI listing could not give as they are (the
+// characters outside the code page come back replaced). A plain ASCII name is what is on the
+// disk, and opening a handle for each of them made a checked rescan of a big folder (twelve
+// thousand loose sound files) take half a second.
+static bool name_needs_check(const char* name) {
+    for (const char* c = name; *c; ++c)
+        if ((*c & 0x80) || *c == '?')
+            return true;
+    return false;
+}
+
 bool CLocatorAPI::Recurse(const char* path) {
     _finddata_t sFile;
     intptr_t hFile;
@@ -507,13 +518,13 @@ bool CLocatorAPI::Recurse(const char* path) {
         xr_strcat(full_path, sFile.name);
 
         // çàãîíÿåì â âåêòîð äëÿ òîãî *.db* ïðèõîäèëè â ñîðòèðîâàííîì ïîðÿäêå
-        if (!ignore_name(sFile.name) && !ignore_path(full_path))
+        if (!ignore_name(sFile.name) && !(name_needs_check(sFile.name) && ignore_path(full_path)))
             rec_files.push_back(sFile);
 
         while (_findnext(hFile, &sFile) == 0) {
             xr_strcpy(full_path, sizeof(full_path), path);
             xr_strcat(full_path, sFile.name);
-            if (!ignore_name(sFile.name) && !ignore_path(full_path))
+            if (!ignore_name(sFile.name) && !(name_needs_check(sFile.name) && ignore_path(full_path)))
                 rec_files.push_back(sFile);
         }
     } else {

@@ -8,6 +8,42 @@ const u32 delay_large_min = 10;
 const u32 delay_large_max = 20;
 const u32 cullfragments = 4;
 
+// A query that the GPU has not answered after this many frames is given up
+const u32 query_frames_max = 60;
+
+// The lights that wait for the result of a query issued in an earlier frame
+static xr_vector<light*> s_waiting;
+
+void light::vis_forget() {
+    if (vis.pending && vis.query_gen == RImplementation.HWOCC.occq_generation())
+        RImplementation.HWOCC.occq_free(vis.query_id);
+    vis.pending = false;
+    s_waiting.erase(std::remove(s_waiting.begin(), s_waiting.end(), this), s_waiting.end());
+}
+
+// A light that left the view with a query in flight would keep the query until it is seen
+// again, and the pool has a fixed number of them. Its answer is of no use by then either:
+// the light is drawn when it comes back, and tested again.
+void light::vis_sweep() {
+    const u32 frame = Device.dwFrame;
+    for (u32 it = 0; it < s_waiting.size();) {
+        light* L = s_waiting[it];
+        if (L->vis.pending && frame - L->vis.seen_frame <= 1) {
+            it++;
+            continue;
+        }
+        if (L->vis.pending) {
+            if (L->vis.query_gen == RImplementation.HWOCC.occq_generation())
+                RImplementation.HWOCC.occq_free(L->vis.query_id);
+            L->vis.pending = false;
+            L->vis.visible = true;
+            L->vis.frame2test = 0;
+        }
+        s_waiting[it] = s_waiting.back();
+        s_waiting.pop_back();
+    }
+}
+
 void light::vis_prepare() {
     if (int(indirect_photons) != ps_r2_GI_photons)
         gi_generate();
@@ -18,6 +54,7 @@ void light::vis_prepare() {
     //		. perform testing				= ???,		pending
 
     u32 frame = Device.dwFrame;
+    vis.seen_frame = frame;
     if (vis.pending)
         return; // a query from an earlier frame is still in flight: vis_update reads it
     if (frame < vis.frame2test)
@@ -71,6 +108,8 @@ void light::vis_prepare() {
         RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00);
     RImplementation.Target->draw_volume(this);
     RImplementation.occq_end(vis.query_id);
+    if (std::find(s_waiting.begin(), s_waiting.end(), this) == s_waiting.end())
+        s_waiting.push_back(this);
 }
 
 void light::vis_update() {
@@ -90,9 +129,10 @@ void light::vis_update() {
         // counts. A result that is not there yet leaves the light as it was, and it is
         // asked for again in the next frame.
         if (vis.query_gen != RImplementation.HWOCC.occq_generation() ||
-            frame - vis.query_frame > 2) {
-            // The query went with a device reset, or the light was out of sight since: the
-            // answer says nothing about now. Draw the light and test it again.
+            frame - vis.query_frame > query_frames_max) {
+            // The query went with a device reset, or the GPU never answered it. Draw the
+            // light and test it again. (A light that was out of sight is not here: vis_sweep
+            // took its query back. An answer that is only late is waited for.)
             if (vis.query_gen == RImplementation.HWOCC.occq_generation())
                 RImplementation.HWOCC.occq_free(vis.query_id);
             vis.visible = true;

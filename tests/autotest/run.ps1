@@ -97,6 +97,7 @@ Set-Content -Path $ltx -Value $lines -Encoding ascii
 # Another renderer: a temporary copy of the settings with that renderer
 $ltxName = 'autotest.ltx'
 $ltxTemp = $null
+if ($Set.Count -and -not $UserSettings) { throw '-Set changes the settings copy of -UserSettings: give both.' }
 if ($UserSettings) {
     # The player's settings as they are now, with the overrides of every run but the screen mode
     if ($Renderer) { throw '-UserSettings and -Renderer cannot be combined.' }
@@ -131,7 +132,9 @@ if ($Tracy) {
     if (-not $TracyTools) { $TracyTools = Join-Path $PSScriptRoot '..\..\..\..\tools\tracy' }
     $captureExe = Join-Path $TracyTools 'tracy-capture.exe'
     if (-not (Test-Path $captureExe)) { throw "No $captureExe (give the folder with -TracyTools)." }
-    $Tracy = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Tracy))
+    if (-not [IO.Path]::IsPathRooted($Tracy)) { $Tracy = Join-Path (Get-Location) $Tracy }
+    $Tracy = [IO.Path]::GetFullPath($Tracy)
+    Remove-Item $Tracy -ErrorAction SilentlyContinue   # so that a file afterwards is this run's
     if ($Tracy -match ' ') { throw "The capture path may not contain spaces: $Tracy" }
     # Started directly, not through the shell: a tool unpacked from a downloaded archive
     # would make Start-Process wait on the "open this file?" prompt
@@ -158,6 +161,9 @@ try {
     if ($capture) {
         # it ends by itself once the game is gone; a game that never connected leaves it waiting
         if (-not $capture.WaitForExit(120000)) { $capture.Kill() }
+        if (-not (Test-Path $Tracy)) {
+            Write-Warning "No Tracy capture was written ($Tracy): the game never connected. Is it a build with XR_TRACY?"
+        }
     }
 }
 $secs = [int]((Get-Date) - $started).TotalSeconds

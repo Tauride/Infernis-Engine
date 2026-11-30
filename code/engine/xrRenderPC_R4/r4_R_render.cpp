@@ -366,6 +366,7 @@ void CRender::Render() {
     }
 
     //******* Occlusion testing of volume-limited light-sources
+    light::vis_sweep(); // queries of lights that are no longer drawn go back to the pool
     Target->phase_occq();
     LP_normal.clear();
     LP_pending.clear();

@@ -12,6 +12,7 @@ extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
 
 void CRender::Calculate() {
+    XR_PROFILE_ZONE("R4::Calculate");
     // Transfer to global space to avoid deep pointer access
     IRender_Target* T = getTarget();
     float fov_factor = xr::sqr(90.f / Device.fFOV);

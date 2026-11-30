@@ -30,6 +30,7 @@ void R_occlusion::occq_destroy() {
     used.clear();
     pool.clear();
     fids.clear();
+    generation++;
 }
 u32 R_occlusion::occq_begin(u32& ID) {
     if (!enabled)
@@ -107,6 +108,42 @@ R_occlusion::occq_result R_occlusion::occq_get(u32& ID) {
     if (0 == fragments)
         RImplementation.stats.o_culled++;
 
+    occq_release(ID);
+    return fragments;
+}
+
+bool R_occlusion::occq_try_get(u32& ID, occq_result& fragments) {
+    fragments = 0xffffffff;
+    if (!enabled || ID == iInvalidHandle)
+        return true;
+    if (ID >= used.size() || !used[ID].Q) {
+        ID = iInvalidHandle;
+        return true;
+    }
+
+    occq_result result = 0;
+    HRESULT hr = GetData(used[ID].Q, &result, sizeof(result));
+    if (hr == S_FALSE)
+        return false; // the GPU is not there yet
+
+    if (hr == S_OK) {
+        fragments = result;
+        if (0 == fragments)
+            RImplementation.stats.o_culled++;
+    }
+    occq_release(ID);
+    return true;
+}
+
+void R_occlusion::occq_free(u32& ID) {
+    if (!enabled || ID == iInvalidHandle)
+        return;
+    if (ID >= used.size() || !used[ID].Q)
+        return;
+    occq_release(ID);
+}
+
+void R_occlusion::occq_release(u32& ID) {
     // insert into pool (sorting in decreasing order)
     _Q& Q = used[ID];
     if (pool.empty())
@@ -122,5 +159,4 @@ R_occlusion::occq_result R_occlusion::occq_get(u32& ID) {
     used[ID].Q = 0;
     fids.push_back(ID);
     ID = 0;
-    return fragments;
 }

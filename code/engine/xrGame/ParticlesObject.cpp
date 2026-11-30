@@ -176,6 +176,7 @@ void CParticlesObject::shedule_Update(u32 _dt) {
 }
 
 void CParticlesObject::PerformAllTheWork(u32 _dt) {
+    XR_PROFILE_ZONE("Particles::PerformAllTheWork");
     // Update
     u32 dt = Device.dwTimeGlobal - dwLastTime;
     if (dt) {
@@ -188,6 +189,7 @@ void CParticlesObject::PerformAllTheWork(u32 _dt) {
 }
 
 void CParticlesObject::PerformAllTheWork_mt() {
+    XR_PROFILE_ZONE("Particles::PerformAllTheWork_mt");
     if (0 == mt_dt)
         return; //???
     IParticleCustom* V = smart_cast<IParticleCustom*>(renderable.visual);

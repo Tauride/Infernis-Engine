@@ -596,6 +596,7 @@ void CCustomMonster::net_Import(NET_Packet& P) {
 }
 
 void CCustomMonster::shedule_Update(u32 DT) {
+    XR_PROFILE_ZONE("CustomMonster::shedule_Update");
     VERIFY(!g_Alive() || processing_enabled());
     // Queue shrink
     VERIFY(xr::valid(Position()));
@@ -701,6 +702,7 @@ void CCustomMonster::net_update::lerp(CCustomMonster::net_update& A, CCustomMons
 void CCustomMonster::update_sound_player() { sound().update(client_update_fdelta()); }
 
 void CCustomMonster::UpdateCL() {
+    XR_PROFILE_ZONE("CustomMonster::UpdateCL");
     START_PROFILE("CustomMonster/client_update")
     m_client_update_delta =
         (u32)std::min(Device.dwTimeGlobal - m_last_client_update_time, u32(100));

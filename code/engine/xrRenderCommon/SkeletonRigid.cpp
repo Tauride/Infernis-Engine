@@ -11,6 +11,7 @@ void check_kinematics(CKinematics* _k, LPCSTR s);
 #endif
 
 void CKinematics::CalculateBones(BOOL bForceExact) {
+    XR_PROFILE_ZONE("Kinematics::CalculateBones");
     // early out.
     // check if the info is still relevant
     // skip all the computations - assume nothing changes in a small period of time :)

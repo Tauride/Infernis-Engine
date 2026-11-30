@@ -210,6 +210,45 @@ void CRender::render_menu() {
     RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
 
+// The sun pass (three shadow maps and a lighting pass over every pixel) is wasted where the
+// sun cannot be: deep inside a building or underground, where all of it ends as "in shadow".
+// The sun lights the outdoor sector, and through an opening the sector right behind it. So
+// the pass is needed when a sector in view is the outdoor one or has a portal to it; with
+// none in view it is skipped (r4_sun_skip_indoors). The outdoor sector is taken as the sun
+// shadows take it: the largest one. A level without sectors is all outdoors.
+// Call it after the main render_main, which fills the list of the sectors in view.
+bool CRender::SunReachesView() {
+    if (!ps_r2_ls_flags_ext.test(R4FLAGEXT_SUN_SKIP_INDOORS) || Sectors.size() < 2)
+        return true;
+    // render_main traverses the sectors only when the camera's sector is known; without
+    // that the list is another traversal's (a light's sub-space)
+    if (!pLastSector)
+        return true;
+
+    CSector* Outdoor = nullptr;
+    float OutdoorVolume = 0.f;
+    for (u32 it = 0; it < Sectors.size(); it++) {
+        CSector* Sector = (CSector*)Sectors[it];
+        if (!Sector->root())
+            continue;
+        const float Volume = Sector->root()->vis.box.getvolume();
+        if (Volume > OutdoorVolume) {
+            OutdoorVolume = Volume;
+            Outdoor = Sector;
+        }
+    }
+    if (!Outdoor)
+        return true;
+
+    for (u32 it = 0; it < PortalTraverser.r_sectors.size(); it++) {
+        CSector* Sector = (CSector*)PortalTraverser.r_sectors[it];
+        if (Sector == Outdoor || Sector->borders(Outdoor))
+            return true;
+    }
+    // nothing was traversed (no start sector): do not guess
+    return PortalTraverser.r_sectors.empty();
+}
+
 extern u32 g_r;
 void CRender::Render() {
     PIX_EVENT(CRender_Render);
@@ -257,6 +296,7 @@ void CRender::Render() {
     ViewBase.CreateFromMatrix(visibility_transform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
     View = 0;
     if (!Device.scopeLensPass && !ps_r2_ls_flags.test(R2FLAG_EXP_MT_CALC)) {
+        PIX_EVENT(HOM_RENDER);
         HOM.Enable();
         HOM.Render(ViewBase);
     } else if (Device.scopeLensPass) {
@@ -293,6 +333,8 @@ void CRender::Render() {
     // Sync point
     Device.Statistic->RenderDUMP_Wait_S.Begin();
     if (1) {
+        // the CPU waits here until the GPU has finished an earlier frame
+        XR_PROFILE_ZONE("SYNC_POINT_WAIT");
         CTimer T;
         T.Start();
         BOOL result = FALSE;
@@ -328,6 +370,10 @@ void CRender::Render() {
     r_pmask(true, false); // disable priority "1"
     Device.Statistic->RenderCALC.End();
 
+    // no sun pass where the sun cannot be (the sectors in view are known now)
+    if (bSUN && !SunReachesView())
+        bSUN = FALSE;
+
     BOOL split_the_scene_to_minimize_wait = FALSE;
     if (ps_r2_ls_flags.test(R2FLAG_EXP_SPLIT_SCENE))
         split_the_scene_to_minimize_wait = TRUE;
@@ -337,12 +383,22 @@ void CRender::Render() {
         PIX_EVENT(DEFER_PART0_NO_SPLIT);
         // level, DO NOT SPLIT
         Target->phase_scene_begin();
-        if (!Device.scopeLensPass)
+        if (!Device.scopeLensPass) {
+            PIX_EVENT(GBUFFER_HUD);
             r_dsgraph_render_hud();
-        r_dsgraph_render_graph(0);
-        r_dsgraph_render_lods(true, true);
-        if (Details)
+        }
+        {
+            PIX_EVENT(GBUFFER_GRAPH);
+            r_dsgraph_render_graph(0);
+        }
+        {
+            PIX_EVENT(GBUFFER_LODS);
+            r_dsgraph_render_lods(true, true);
+        }
+        if (Details) {
+            PIX_EVENT(GBUFFER_DETAILS);
             Details->Render();
+        }
         Target->phase_scene_end();
     } else {
         PIX_EVENT(DEFER_PART0_SPLIT);
@@ -353,6 +409,7 @@ void CRender::Render() {
     }
 
     //******* Occlusion testing of volume-limited light-sources
+    light::vis_sweep(); // queries of lights that are no longer drawn go back to the pool
     Target->phase_occq();
     LP_normal.clear();
     LP_pending.clear();
@@ -557,6 +614,7 @@ bool CRender::CaptureScopeLens() {
 }
 
 void CRender::render_forward() {
+    PIX_EVENT(render_forward);
     VERIFY(0 == mapDistort.size());
     RImplementation.o.distortion = RImplementation.o.distortion_enabled; // enable distorion
 
@@ -572,13 +630,20 @@ void CRender::render_forward() {
         mapLOD.clear();
         if (WetMaskEnabled())
             Target->phase_wetmask();                   // wet ground from the level's mask, under the forward geometry
-        r_dsgraph_render_graph(1);                     // normal level, secondary priority
+        {
+            PIX_EVENT(FORWARD_GRAPH);
+            r_dsgraph_render_graph(1);                 // normal level, secondary priority
+        }
         if (PuddlesEnabled())
             Target->phase_puddles();                   // rain puddles, drawn like the level's water
         PortalTraverser.fade_render();                 // faded-portals
         // Postprocessing uses the HUD depth/normal buffers and can reintroduce
         // the optic housing over an opaque lens. Draw sorted HUD after it.
-        r_dsgraph_render_sorted(!Device.scopeLensActive || Device.scopeLensPass);
+        {
+            PIX_EVENT(FORWARD_SORTED);
+            r_dsgraph_render_sorted(!Device.scopeLensActive || Device.scopeLensPass);
+        }
+        PIX_EVENT(ENV_RENDER_LAST);
         g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
     }
 

@@ -399,6 +399,7 @@ void CSheduler::Switch				()
 }
 */
 void CSheduler::Update() {
+    XR_PROFILE_ZONE("Sheduler::Update");
     R_ASSERT(Device.Statistic);
     // Initialize
     Device.Statistic->Sheduler.Begin();

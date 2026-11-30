@@ -64,6 +64,9 @@ public:
         u32 frame2test;  
         u32 query_id;    
         u32 query_order; 
+        u32 query_frame; // the frame the pending query was issued in
+        u32 query_gen;   // R_occlusion::occq_generation() at that time
+        u32 seen_frame;  // the last frame the light was among those drawn (vis_prepare)
         bool visible;    
         bool pending;    
         u16 smap_ID;
@@ -130,6 +133,13 @@ public:
     void xform_calc();
     void vis_prepare();
     void vis_update();
+#if RENDER == R_R4
+    // Queries read a frame later (r4_occq_async): the lights that wait for one are kept in a
+    // list. vis_sweep, once a frame, takes the query back from a light that is no longer
+    // drawn; vis_forget does it for one light (it is going away).
+    static void vis_sweep();
+    void vis_forget();
+#endif
     void export_(light_Package& dest);
     void set_attenuation_params(float a0, float a1, float a2, float fo);
 #endif // (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)

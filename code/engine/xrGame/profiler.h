@@ -86,6 +86,10 @@ IC CProfiler& profiler();
 #include "profiler_inline.h"
 
 #else // DEBUG
-#define START_PROFILE(a) {
+// Without the engine's own profiler the blocks are still zones of the Tracy profiler
+// (builds with XR_TRACY, xrCore/xrProfiling.h)
+#define START_PROFILE(a) \
+    {                    \
+        XR_PROFILE_ZONE(a);
 #define STOP_PROFILE }
 #endif // DEBUG

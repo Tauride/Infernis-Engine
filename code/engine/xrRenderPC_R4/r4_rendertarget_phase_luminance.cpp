@@ -16,6 +16,7 @@ struct v_filter {
 #pragma pack(pop)
 
 void CRenderTarget::phase_luminance() {
+    PIX_EVENT(phase_luminance);
     u32 Offset = 0;
     //	float	eps		= EPS_S;
     float eps = 0;

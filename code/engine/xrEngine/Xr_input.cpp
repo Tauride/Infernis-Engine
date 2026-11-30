@@ -576,6 +576,7 @@ void CInput::OnAppDeactivate(void) {
 }
 
 void CInput::OnFrame(void) {
+    XR_PROFILE_ZONE("Input::OnFrame");
     RDEVICE.Statistic->Input.Begin();
     dwCurTime = RDEVICE.TimerAsync_MMT();
     if (pKeyboard)

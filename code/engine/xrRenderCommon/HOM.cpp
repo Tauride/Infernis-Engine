@@ -195,6 +195,7 @@ void CHOM::Render_DB(CFrustum& base) {
 }
 
 void CHOM::Render(CFrustum& base) {
+    XR_PROFILE_ZONE("HOM::Render");
     if (!bEnabled) return;
 
     Device.Statistic->RenderCALC_HOM.Begin();

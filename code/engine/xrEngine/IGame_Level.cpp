@@ -145,6 +145,7 @@ BOOL IGame_Level::Load(u32 dwNum) {
 }
 
 void IGame_Level::OnRender() {
+    XR_PROFILE_ZONE("IGame_Level::OnRender");
 //	if (_abs(Device.fTimeDelta)<EPS_S) return;
 
 #ifdef _GPA_ENABLED

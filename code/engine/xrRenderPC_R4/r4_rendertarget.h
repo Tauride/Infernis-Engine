@@ -217,6 +217,14 @@ private:
     ID3DTexture2D* t_wetmask_height_surf = nullptr;
     bool m_wetmask_ready = false;
 
+    // SMAA (r4_aa_mode): the edges of the frame, their blending weights, the blended frame
+    ref_shader s_smaa_edge;
+    ref_shader s_smaa_weight;
+    ref_shader s_smaa_blend;
+    ref_rt rt_smaa_edges;
+    ref_rt rt_smaa_weights;
+    ref_rt rt_smaa_frame;
+
 public:
     ref_shader s_postprocess;
     ref_shader s_postprocess_msaa;
@@ -300,6 +308,7 @@ public:
     void phase_puddles();
     void puddles_copy_frame();
     void phase_wetmask();
+    void phase_smaa();
     void wetmask_create();  // after the level's mask is loaded
     void wetmask_destroy();
     void draw_rain(light& RainSetup);

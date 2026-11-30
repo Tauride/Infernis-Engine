@@ -468,6 +468,7 @@ extern CUISequencer* g_tutorial;
 extern CUISequencer* g_tutorial2;
 
 void CGamePersistent::OnFrame() {
+    XR_PROFILE_ZONE("GamePersistent::OnFrame");
     if (Device.dwPrecacheFrame == 5 && m_intro_event.empty()) {
         m_intro_event.bind(this, &CGamePersistent::game_loaded);
     }
@@ -700,6 +701,7 @@ bool CGamePersistent::OnRenderPPUI_query() {
 
 extern void draw_wnds_rects();
 void CGamePersistent::OnRenderPPUI_main() {
+    XR_PROFILE_ZONE("GamePersistent::OnRenderPPUI_main");
     // always
     MainMenu()->OnRenderPPUI_main();
     draw_wnds_rects();

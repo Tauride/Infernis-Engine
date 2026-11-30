@@ -18,6 +18,8 @@ void light::vis_prepare() {
     //		. perform testing				= ???,		pending
 
     u32 frame = Device.dwFrame;
+    if (vis.pending)
+        return; // a query from an earlier frame is still in flight: vis_update reads it
     if (frame < vis.frame2test)
         return;
 
@@ -55,6 +57,8 @@ void light::vis_prepare() {
 
     // testing
     vis.pending = true;
+    vis.query_frame = frame;
+    vis.query_gen = RImplementation.HWOCC.occq_generation();
     xform_calc();
     RCache.set_xform_world(m_xform);
     vis.query_order = RImplementation.occq_begin(vis.query_id);
@@ -80,7 +84,35 @@ void light::vis_update() {
         return;
 
     u32 frame = Device.dwFrame;
-    u64 fragments = RImplementation.occq_get(vis.query_id);
+    u64 fragments = 0;
+    if (ps_r4_occq_async) {
+        // Without a wait: the frame does not stop until the GPU has drawn what the query
+        // counts. A result that is not there yet leaves the light as it was, and it is
+        // asked for again in the next frame.
+        if (vis.query_gen != RImplementation.HWOCC.occq_generation() ||
+            frame - vis.query_frame > 2) {
+            // The query went with a device reset, or the light was out of sight since: the
+            // answer says nothing about now. Draw the light and test it again.
+            if (vis.query_gen == RImplementation.HWOCC.occq_generation())
+                RImplementation.HWOCC.occq_free(vis.query_id);
+            vis.visible = true;
+            vis.pending = false;
+            vis.frame2test = frame + 1;
+            return;
+        }
+        R_occlusion::occq_result result = 0;
+        if (!RImplementation.HWOCC.occq_try_get(vis.query_id, result))
+            return;
+        fragments = result;
+    } else {
+        if (vis.query_gen != RImplementation.HWOCC.occq_generation()) {
+            vis.visible = true;
+            vis.pending = false;
+            vis.frame2test = frame + 1;
+            return;
+        }
+        fragments = RImplementation.occq_get(vis.query_id);
+    }
     // Log					("",fragments);
     vis.visible = (fragments > cullfragments);
     vis.pending = false;

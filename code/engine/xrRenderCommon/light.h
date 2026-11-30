@@ -64,6 +64,8 @@ public:
         u32 frame2test;  
         u32 query_id;    
         u32 query_order; 
+        u32 query_frame; // the frame the pending query was issued in
+        u32 query_gen;   // R_occlusion::occq_generation() at that time
         bool visible;    
         bool pending;    
         u16 smap_ID;

@@ -142,6 +142,7 @@ void CRenderDevice::End(void) {
         }
     }
 
+    XR_PROFILE_ZONE("Device::End");
     xr_imgui::Render(); // debug overlays, on top of everything
     Autotest::OnFrameEnd();
 
@@ -177,10 +178,13 @@ void mt_Thread() {
         // we has granted permission to execute
         mt_Thread_marker = Device.dwFrame;
 
-        for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
-            Device.seqParallel[pit]();
-        Device.seqParallel.clear();
-        Device.seqFrameMT.Process(rp_Frame);
+        {
+            XR_PROFILE_ZONE("Device::SecondaryThread");
+            for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
+                Device.seqParallel[pit]();
+            Device.seqParallel.clear();
+            Device.seqFrameMT.Process(rp_Frame);
+        }
 
         // now we give control to device - signals that we are ended our work
         Device.mt_csEnter.unlock();
@@ -233,6 +237,7 @@ static void LimitFrameRate() {
     if (!freq.QuadPart)
         QueryPerformanceFrequency(&freq);
 
+    XR_PROFILE_ZONE("Device::LimitFrameRate");
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     const s64 period = freq.QuadPart / fps;
@@ -253,11 +258,13 @@ void CRenderDevice::on_idle() {
         return;
     }
 
+    XR_PROFILE_FRAME(); // a frame is one pass of this function
     if (psDeviceFlags.test(rsStatistic))
         g_bEnableStatGather = TRUE;
     else
         g_bEnableStatGather = FALSE;
     if (g_loading_events.size()) {
+        XR_PROFILE_ZONE("Device::LoadingEvent");
         if (g_loading_events.front()())
             g_loading_events.pop_front();
         pApp->LoadDraw();
@@ -300,6 +307,7 @@ void CRenderDevice::on_idle() {
     Statistic->RenderTOTAL_Real.FrameStart();
     Statistic->RenderTOTAL_Real.Begin();
     if (b_is_Active) {
+        XR_PROFILE_ZONE("Device::Render");
         if (Begin()) {
 
             seqRender.Process(rp_Render);
@@ -318,11 +326,15 @@ void CRenderDevice::on_idle() {
     // *** Suspend threads
     // Capture startup point
     // Release end point - allow thread to wait for startup point
-    mt_csEnter.lock();
-    mt_csLeave.unlock();
+    {
+        XR_PROFILE_ZONE("Device::WaitSecondaryThread");
+        mt_csEnter.lock();
+        mt_csLeave.unlock();
+    }
 
     // Ensure, that second thread gets chance to execute anyway
     if (dwFrame != mt_Thread_marker) {
+        XR_PROFILE_ZONE("Device::SecondaryWorkOnMainThread");
         for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
             Device.seqParallel[pit]();
         Device.seqParallel.clear();
@@ -466,6 +478,7 @@ void CRenderDevice::FrameMove() {
     }
 
     // Frame move
+    XR_PROFILE_ZONE("Device::FrameMove");
     Statistic->EngineTOTAL.Begin();
 
     //	TODO: HACK to test loading screen.

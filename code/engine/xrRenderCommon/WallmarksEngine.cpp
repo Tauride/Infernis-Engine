@@ -365,6 +365,7 @@ ICF void FlushStream(ref_geom hGeom, ref_shader shader, u32& w_offset, FVF::LIT*
 }
 
 void CWallmarksEngine::Render() {
+    XR_PROFILE_ZONE("Wallmarks::Render");
     //	if (marks.empty())			return;
     // Projection and xform
     float _43 = Device.mProject._43;

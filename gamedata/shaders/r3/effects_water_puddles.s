@@ -14,6 +14,7 @@ function normal(shader, t_base, t_second, t_detail)
 	shader:dx10texture	("s_env1",		"$user$sky1")
 	shader:dx10texture	("s_position",	"$user$position")
 	shader:dx10texture	("s_image",		"$user$puddles_image")
+	shader:dx10texture	("s_wetmask",	"$user$wetmask")
 
 	shader:dx10sampler	("smp_base")
 	shader:dx10sampler	("smp_nofilter")

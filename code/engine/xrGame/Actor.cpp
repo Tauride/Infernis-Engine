@@ -761,6 +761,7 @@ float CActor::currentFOV() {
 }
 
 void CActor::UpdateCL() {
+    XR_PROFILE_ZONE("Actor::UpdateCL");
     if (m_item_use)
         m_item_use->Update(Device.fTimeDelta);
 

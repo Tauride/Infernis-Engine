@@ -81,6 +81,7 @@ void _draw_cam_pos(CGameFont* pFont) {
 }
 
 void CStats::Show() {
+    XR_PROFILE_ZONE("Stats::Show");
     // Stop timers
     {
         EngineTOTAL.FrameEnd();

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<string_table>
+    <string id="ui_mm_aa_mode"><text>Тип згладжування</text></string>
+    <string id="st_opt_aa_msaa"><text>MSAA</text></string>
+    <string id="st_opt_aa_smaa"><text>SMAA</text></string>
+</string_table>

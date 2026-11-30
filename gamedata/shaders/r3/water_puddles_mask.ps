@@ -1,0 +1,191 @@
+// Wet ground from the level's wet mask: a thin film of water over marked ground, drawn over the frame.
+// The mask has three channels. Rate (green) is the base: whether the spot gets wet at all, and how early in the
+// rain. Reflectivity (red) is how mirror-like it is when wet, muddiness (blue) what lies under the surface.
+// The reflection march is the one of the rain puddles (water_puddles.ps).
+#include "common.h"
+
+struct vf
+{
+	float2	tc		: TEXCOORD0;
+	float4	c0		: COLOR0;
+	float4	hpos	: SV_Position;
+};
+
+Texture2D	s_nmap;
+TextureCube	s_env0;
+TextureCube	s_env1;
+Texture2D	s_wetmask;
+Texture2D	s_wetmask_height;
+
+float3x4	m_wetmask_v2w;		// view space to the world
+float4		wetmask_box;		// xy: min x and z of the mask, zw: one over its size
+float4		wetmask_height;		// x: the height a texel of 0 stands for, y: the span, zw: cells each way
+float4		wetmask_params;		// x: the wetness of the level, y: screen-space reflections on
+float4		wetmask_mud;		// rgb: the mud of the level
+
+// View-space depth of the scene at a pixel; the sky has none and counts as far away.
+float scene_depth (float2 pixel)
+{
+#ifndef USE_MSAA
+	float z = s_position.SampleLevel (smp_nofilter, pixel / pos_decompression_params2.xy, 0).z;
+#else
+	float z = s_position.Load (int3 (pixel, 0), 0).z;
+#endif
+	return z < 0.01f ? 1000.f : z;
+}
+
+float3 view_point (float2 pixel, float z)
+{
+	return float3 (z * (pixel * pos_decompression_params.zw - pos_decompression_params.xy), z);
+}
+
+float2 view_pixel (float3 P)
+{
+	return (P.xy / P.z + pos_decompression_params.xy) / pos_decompression_params.zw;
+}
+
+// rgb: the reflected colour, a: how much of it to use
+float4 screen_reflection (float3 Point, float3 Reflect)
+{
+	float	Fade	= saturate (dot (Reflect, normalize (Point)) * 4.0f);
+	if (Fade < 0.001f)
+		return 0;
+
+	float2	Res		= pos_decompression_params2.xy;
+	float2	Pixel	= 0;
+	float3	HitPos	= Point;
+	float	L		= 0.025f;
+
+	[loop]
+	for (int i = 0; i < 15; i++)
+	{
+		float3	TestPos	= Point + Reflect * L;
+		if (TestPos.z < 0.01f)
+			return 0;
+		Pixel	= view_pixel (TestPos);
+		if (any (Pixel < 0.5f) || any (Pixel > Res - 0.5f))
+			return 0;
+		HitPos	= view_point (Pixel, scene_depth (Pixel));
+		L		= length (Point - HitPos);
+	}
+
+	float	DeltaL	= length (HitPos) - length (Point);
+	Fade	*= step (-0.1f, DeltaL);
+	float3	ToHit	= HitPos - Point;
+	float	Off		= length (ToHit - Reflect * dot (ToHit, Reflect));
+	Fade	*= saturate (2.0f - Off / (0.05f * L + 0.05f));
+
+	float2	UV		= Pixel / Res;
+	float2	Edge	= min (UV, 1.0f - UV);
+	Fade	*= saturate (min (Edge.x, Edge.y) / 0.125f);
+
+	return float4 (s_image.SampleLevel (smp_rtlinear, UV, 0).rgb, Fade);
+}
+
+// How wet a spot is at the wetness of the level, by its rate: CWetMask::LocalWetness in the editor.
+float local_wetness (float wetness, float rate)
+{
+	return rate <= 0.f ? 0.f : saturate ((wetness - (1.0f - rate)) / 0.25f);
+}
+
+// The height of the painted ground at a place of the mask (uv), blended between the cells that have one.
+// y: 0 where no cell around has a height.
+float2 ground_height (float2 uv)
+{
+	float2	cells	= wetmask_height.zw;
+	float2	at		= uv * cells - 0.5f;
+	float2	base	= floor (at);
+	float2	f		= at - base;
+	float	sum		= 0;
+	float	weight	= 0;
+	for (int j = 0; j < 2; j++)
+	for (int i = 0; i < 2; i++)
+	{
+		int2	cell	= clamp (int2 (base) + int2 (i, j), int2 (0, 0), int2 (cells) - 1);
+		float	h		= s_wetmask_height.Load (int3 (cell, 0)).r;
+		float	w		= (i ? f.x : 1.0f - f.x) * (j ? f.y : 1.0f - f.y);
+		w		*= step (h, 0.99995f);		// 0xffff: no painted ground in this cell
+		sum		+= h * w;
+		weight	+= w;
+	}
+	if (weight < 0.0001f)
+		return float2 (0, 0);
+	return float2 (wetmask_height.x + sum / weight * wetmask_height.y, 1);
+}
+
+float4 main (vf I) : SV_Target
+{
+	// The scene under this pixel, in view space and in the world
+#ifdef GBUFFER_OPTIMIZATION
+	gbuffer_data gbd = gbuffer_load_data (I.tc, I.hpos.xy);
+#else
+	gbuffer_data gbd = gbuffer_load_data (I.tc, 0);
+#endif
+	float3	Pv		= gbd.P;
+	clip (Pv.z - 0.01f);			// the sky
+
+	float3	Pw		= mul (m_wetmask_v2w, float4 (Pv, 1));
+	float2	uv		= float2 ((Pw.x - wetmask_box.x) * wetmask_box.z, 1.0f - (Pw.z - wetmask_box.y) * wetmask_box.w);
+	clip (min (min (uv.x, uv.y), min (1.0f - uv.x, 1.0f - uv.y)));
+
+	float4	mask	= s_wetmask.SampleLevel (smp_rtlinear, uv, 0);
+	float	rate	= mask.g;
+	clip (rate - 0.004f);			// rate is the base: nothing where it is not painted
+
+	// Only the ground that was painted: near its height (not a roof above it, a cellar below it or what stands
+	// on it), and facing up.
+	float2	ground	= ground_height (uv);
+	float	onGround= ground.y * saturate ((0.30f - abs (Pw.y - ground.x)) / 0.10f);
+	float3	Nw		= normalize (mul ((float3x3)m_wetmask_v2w, gbd.N));
+	float	facesUp	= saturate ((Nw.y - 0.88f) / 0.04f);
+
+	// The water spreads from where the mask is strongest. Its border is wide and soft: the ground is first damp
+	// (darker), and only further in does it stand as a film that reflects. Noise breaks the border up, and the
+	// rate fading out towards the edge of a painted spot takes the wetness down with it.
+	float3	n0		= s_nmap.Sample (smp_base, Pw.xz * 0.13f).xyz;
+	float3	n1		= s_nmap.Sample (smp_base, Pw.zx * 0.31f + 0.37f).xyz;
+	float	local	= local_wetness (wetmask_params.x, rate);
+	float	spread	= saturate ((local - n0.x * 0.30f) / 0.70f);
+	float	film	= spread * spread * (3.0f - 2.0f * spread) * smoothstep (0.0f, 0.6f, rate);
+	float	distFade= 1.0f - smoothstep (120.0f, 150.0f, Pv.z);
+	float	wet		= film * onGround * facesUp * distFade;
+	clip (wet - 0.004f);
+	// damp: all of the wet ground; standing water: its inner part
+	float	standing= smoothstep (0.35f, 0.95f, wet);
+
+	// What lies under the surface: the ground itself, darker for being wet, or the mud of the level
+	float3	scene	= s_image.SampleLevel (smp_nofilter, I.tc, 0).rgb;
+	float	light	= dot (scene, float3 (0.299f, 0.587f, 0.114f));
+	float3	mud		= wetmask_mud.rgb * (0.35f + 1.3f * light);
+	float3	body	= lerp (scene * 0.72f, mud, mask.b * standing);
+
+	// Still water: it faces up, with a slight ripple
+	float3	Navg	= n0 + n1 - 1;
+	float3	Nfilm	= normalize (float3 (Navg.x * 0.08f, 1.0f, Navg.y * 0.08f));
+	float3	v2point	= normalize (Pw - eye_position);
+	float3	vreflect= reflect (v2point, Nfilm);
+
+	// Sky reflection, as the rain puddles have it
+	float3	skydir	= vreflect;
+			skydir.y= skydir.y * 2 - 1;
+	float3	env0	= s_env0.Sample (smp_rtlinear, skydir).rgb;
+	float3	env1	= s_env1.Sample (smp_rtlinear, skydir).rgb;
+	float3	env		= lerp (env0, env1, L_ambient.w);
+			env		*= env * 2;
+	float3	reflection = env * I.c0.rgb * 2;
+
+	if (wetmask_params.y > 0.5f)
+	{
+		float4	sslr	= screen_reflection (Pv, normalize (mul ((float3x3)m_V, vreflect)));
+		reflection		= lerp (reflection, sslr.rgb, sslr.a);
+	}
+
+	// A mirror at a glancing angle, the ground when looking down; the reflectivity of the mask scales the mirror.
+	float	cosv	= saturate (dot (-v2point, Nfilm));
+	float	fresnel	= 0.04f + 0.96f * pow (1.0f - cosv, 5);
+	float3	final	= lerp (body, reflection, saturate (fresnel * mask.r * 1.5f) * standing);
+
+	// The frame under the film is fogged already; the film goes with the distance.
+	float	fog		= saturate (calc_fogging (float4 (Pw, 1)));
+	return float4 (final, wet * fog);
+}

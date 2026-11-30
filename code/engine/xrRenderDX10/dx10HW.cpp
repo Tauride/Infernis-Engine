@@ -27,6 +27,43 @@ void free_render_mode_list() {}
 
 CHW HW;
 
+#if defined(TRACY_ENABLE) && defined(USE_DX11)
+tracy::D3D11Ctx* g_tracy_gpu = nullptr;
+
+// Once a frame, after Present. The context is made when a profiler first connects (it
+// holds 64 thousand timestamp queries, which a game nobody profiles should not pay for);
+// after that the GPU times that are ready are read back.
+void tracy_gpu_frame() {
+    if (g_tracy_gpu)
+        TracyD3D11Collect(g_tracy_gpu);
+    else if (TracyIsConnected && HW.pDevice && HW.pContext)
+        g_tracy_gpu = TracyD3D11Context(HW.pDevice, HW.pContext);
+}
+
+// Before the device goes. Direct3D and the driver destroy released objects later, on the
+// driver's own thread; at exit that thread was still at the context's queries when
+// d3d11.dll was unloaded, and crashed in it. So wait until the driver has caught up: an
+// event query ends only after everything issued before it.
+static void tracy_gpu_destroy() {
+    if (!g_tracy_gpu)
+        return;
+    TracyD3D11Destroy(g_tracy_gpu); // holds references to the device and its context
+    g_tracy_gpu = nullptr;
+
+    HW.pContext->ClearState();
+    HW.pContext->Flush();
+    D3D11_QUERY_DESC desc = { D3D11_QUERY_EVENT, 0 };
+    ID3D11Query* done = nullptr;
+    if (SUCCEEDED(HW.pDevice->CreateQuery(&desc, &done)) && done) {
+        HW.pContext->End(done);
+        const u32 started = GetTickCount();
+        while (HW.pContext->GetData(done, nullptr, 0, 0) == S_FALSE && GetTickCount() - started < 2000)
+            Sleep(1);
+        done->Release();
+    }
+}
+#endif
+
 CHW::CHW() : m_pAdapter(0), pDevice(NULL), m_move_window(true) {
     Device.seqAppActivate.Add(this);
     Device.seqAppDeactivate.Add(this);
@@ -160,6 +197,9 @@ void CHW::CreateDevice(HWND m_hWnd, bool move_window) {
 }
 
 void CHW::DestroyDevice() {
+#if defined(TRACY_ENABLE) && defined(USE_DX11)
+    tracy_gpu_destroy();
+#endif
     StateManager.Reset();
     RSManager.ClearStateArray();
     DSSManager.ClearStateArray();

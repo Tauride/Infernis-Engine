@@ -335,6 +335,7 @@ void CLevel::cl_Process_Event(u16 dest, u16 type, NET_Packet& P)
 
 void CLevel::ProcessGameEvents() 
 {
+    XR_PROFILE_ZONE("Level::ProcessGameEvents");
     NET_Packet P;
     u32 svT = timeServer() - NET_Latency;
 
@@ -408,6 +409,7 @@ void CLevel::MakeReconnect()
 
 void CLevel::OnFrame() 
 {
+    XR_PROFILE_ZONE("Level::OnFrame");
 #ifdef DEBUG
     DBG_RenderUpdate();
 #endif 
@@ -595,6 +597,7 @@ u32 CLevel::ScopeLensTargets(float* targets, u32 capacity) const
 
 void CLevel::OnRender() 
 {
+    XR_PROFILE_ZONE("Level::OnRender");
     inherited::OnRender();
 
     if (!game)

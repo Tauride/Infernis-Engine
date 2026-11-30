@@ -150,6 +150,7 @@ void IGame_Persistent::OnGameEnd() {
 }
 
 void IGame_Persistent::OnFrame() {
+    XR_PROFILE_ZONE("IGame_Persistent::OnFrame");
 #ifndef _EDITOR
 
     if (!Device.Paused() || Device.dwPrecacheFrame)

@@ -229,6 +229,7 @@ void CDetailManager::UpdateVisibleM() {
 }
 
 void CDetailManager::Render() {
+    XR_PROFILE_ZONE("Details::Render");
 #ifndef _EDITOR
     if (!dtFS || !psDeviceFlags.is(rsDetails)) return;
 #endif
@@ -257,6 +258,7 @@ void CDetailManager::Render() {
 }
 
 void __stdcall CDetailManager::MT_CALC() {
+    XR_PROFILE_ZONE("Details::MT_CALC");
 #ifndef _EDITOR
     if (!RImplementation.Details || !dtFS || !psDeviceFlags.is(rsDetails)) return;
 #endif

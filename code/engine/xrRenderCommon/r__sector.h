@@ -75,6 +75,13 @@ public:
 public:
     // Main interface
     dxRender_Visual* root() { return m_root; }
+    // true when a portal of this sector leads to the other one
+    bool borders(const CSector* Other) const {
+        for (CPortal* Portal : m_portals)
+            if (Portal->getSector(const_cast<CSector*>(this)) == Other)
+                return true;
+        return false;
+    }
     void traverse(CFrustum& F, _scissor& R);
     void load(IReader& fs);
 

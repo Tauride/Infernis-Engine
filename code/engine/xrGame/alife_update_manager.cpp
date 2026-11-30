@@ -94,6 +94,7 @@ void CALifeUpdateManager::update() {
 }
 
 void CALifeUpdateManager::shedule_Update(u32 dt) {
+    XR_PROFILE_ZONE("ALife::shedule_Update");
     ISheduled::shedule_Update(dt);
 
     if (!initialized())

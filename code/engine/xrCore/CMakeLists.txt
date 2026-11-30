@@ -21,7 +21,7 @@ set(FS_FILE_STREAM_READER file_stream_reader.h file_stream_reader.cpp)
 
 set(INTRUSIVE_PTR intrusive_ptr.h)
 
-set(KERNEL FTimer.h FTimer.cpp resource.h stdafx.h stdafx.cpp xrCore.h xrCore.cpp
+set(KERNEL FTimer.h FTimer.cpp resource.h stdafx.h stdafx.cpp xrCore.h xrCore.cpp xrProfiling.h
            xrCore_platform.h xrCore.rc stacktrace_collector.h stacktrace_collector.cpp
            conv.h xr_writer.h JobSystem.h JobSystem.cpp
            ${CMAKE_CURRENT_BINARY_DIR}/../../../generated/xr_config.h)
@@ -95,5 +95,19 @@ add_library(xrCore SHARED ${COMPRESSOR_LZ} ${COMPRESSOR_LZO} ${COMPRESSOR_RT}
                           
                           ${SMEM_STR_LIB})
 target_include_directories(xrCore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Tracy client (XR_TRACY, see the top-level CMakeLists.txt): one translation unit with the
+# whole client, exported from xrCore.dll. Compiled with Tracy's own settings, not the
+# engine's (no precompiled header, C++ exceptions).
+if (XR_TRACY)
+    set(XR_TRACY_CLIENT ${CMAKE_SOURCE_DIR}/code/3rd-party/tracy/public/TracyClient.cpp)
+    target_sources(xrCore PRIVATE ${XR_TRACY_CLIENT})
+    source_group("Profiler" FILES ${XR_TRACY_CLIENT})
+    set_source_files_properties(${XR_TRACY_CLIENT} PROPERTIES
+        COMPILE_DEFINITIONS TRACY_EXPORTS
+        COMPILE_OPTIONS "/Y-;/EHsc;/W3")
+    # Tracy uses ws2_32 (network), dbghelp (call stacks) and advapi32.
+    target_link_libraries(xrCore PRIVATE ws2_32 advapi32)
+endif()
 target_link_libraries(xrCore PUBLIC dxerr2015 version dbghelp winmm faultrep psapi fmt::fmt-header-only boost
                              PRIVATE PowrProf)

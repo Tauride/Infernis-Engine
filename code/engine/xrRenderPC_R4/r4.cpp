@@ -371,7 +371,8 @@ void CRender::create() {
 
     //	MSAA option dependencies
 
-    o.dx10_msaa = !!ps_r3_msaa;
+    // with SMAA chosen the frame is not multisampled (r4_aa_mode; read at the start, as r3_msaa is)
+    o.dx10_msaa = !!ps_r3_msaa && ps_r4_aa_mode != 1;
     o.dx10_msaa_samples = (1 << ps_r3_msaa);
 
     o.dx10_msaa_opt = ps_r2_ls_flags.test(R3FLAG_MSAA_OPT);

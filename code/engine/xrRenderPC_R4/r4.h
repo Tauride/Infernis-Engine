@@ -252,6 +252,9 @@ public:
 
     virtual bool is_sun_static() { return o.sunstatic; }
     virtual bool PuddlesEnabled() const override;
+    bool WetMaskEnabled() const;
+    bool SmaaEnabled() const;
+    bool SunReachesView(); // false when no sector in view can be lit by the sun (deep indoors)
     virtual DWORD get_dx_level() {
         return HW.FeatureLevel >= D3D_FEATURE_LEVEL_10_1 ? 0x000A0001 : 0x000A0000;
     }

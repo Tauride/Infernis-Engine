@@ -20,6 +20,7 @@ class CStepManager {
         material_sound() : m_last_step_sound_played(u8(-1)), last_mtl_pair(0) {}
         void play_next(SGameMtlPair* mtl_pair, CEntityAlive* object, float volume, bool b_hud_mode);
     } m_step_sound;
+    material_sound m_wet_step_sound; // Infernis: the water in a step on wet ground (the wet mask of the level)
 
     u32 m_time_anim_started;
 

@@ -1,0 +1,25 @@
+// SMAA, pass 3 of 3: the frame with its edges blended by the weights of pass 2.
+#include "common.h"
+
+uniform float4	screen_res;		// x: width, y: height, zw: one over them
+
+#define SMAA_HLSL_4
+#define SMAA_RT_METRICS	screen_res.zwxy
+#define SMAA_PRESET_HIGH
+#define SMAA_INCLUDE_VS 0
+#define SMAA_INCLUDE_PS 1
+#include "smaa.h"
+
+Texture2D	s_blendtex;
+
+struct vf
+{
+	float2	tc		: TEXCOORD0;
+	float4	offset	: TEXCOORD1;
+	float4	hpos	: SV_Position;
+};
+
+float4 main (vf I) : SV_Target
+{
+	return SMAANeighborhoodBlendingPS (I.tc, I.offset, s_image, s_blendtex);
+}

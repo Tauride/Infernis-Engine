@@ -398,6 +398,9 @@ CRenderTarget::CRenderTarget() {
         rt_Generic_0.create(r2_RT_generic0, w, h, D3DFMT_A8R8G8B8, 1);
         rt_ScopeLens.create(r2_RT_scope_lens, w, h, D3DFMT_A8R8G8B8, 1);
         rt_PuddlesImage.create("$user$puddles_image", w, h, D3DFMT_A8R8G8B8, 1);
+        rt_smaa_edges.create("$user$smaa_edges", w, h, D3DFMT_A8R8G8B8, 1);
+        rt_smaa_weights.create("$user$smaa_weights", w, h, D3DFMT_A8R8G8B8, 1);
+        rt_smaa_frame.create("$user$smaa_frame", w, h, D3DFMT_A8R8G8B8, 1);
         rt_Generic_1.create(r2_RT_generic1, w, h, D3DFMT_A8R8G8B8, 1);
         if (RImplementation.o.dx10_msaa) {
             rt_Generic_0_r.create(r2_RT_generic0_r, w, h, D3DFMT_A8R8G8B8, SampleCount);
@@ -694,6 +697,10 @@ CRenderTarget::CRenderTarget() {
         t_wetmask = dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$wetmask");
         t_wetmask_height = dxRenderDeviceRender::Instance().Resources->_CreateTexture("$user$wetmask_height");
         s_wetmask.create("effects\\water_puddles_mask");
+
+        s_smaa_edge.create("effects\\smaa_edge");
+        s_smaa_weight.create("effects\\smaa_weight");
+        s_smaa_blend.create("effects\\smaa_blend");
         wetmask_create();
     }
 

@@ -781,6 +781,7 @@ void xrRender_initconsole() {
     CMD3(CCC_Mask, "r4_puddles", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES);
     CMD3(CCC_Mask, "r4_puddles_reflections", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES_SSR);
     CMD3(CCC_Mask, "r4_wet_mask", &ps_r2_ls_flags_ext, R4FLAGEXT_WET_MASK);
+    CMD3(CCC_Mask, "r4_smaa", &ps_r2_ls_flags_ext, R4FLAGEXT_SMAA);
 
     CMD4(CCC_Float, "r2_ls_depth_scale", &ps_r2_ls_depth_scale, 0.5, 1.5);
     CMD4(CCC_Float, "r2_ls_depth_bias", &ps_r2_ls_depth_bias, -0.5, +0.5);

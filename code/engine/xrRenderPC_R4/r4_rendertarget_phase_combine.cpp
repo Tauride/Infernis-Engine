@@ -353,6 +353,10 @@ void CRenderTarget::phase_combine() {
         }
     }
 
+    // Anti-aliasing of the finished frame (r4_smaa, without MSAA), before the final combine reads it
+    if (!_menu_pp && RImplementation.SmaaEnabled())
+        phase_smaa();
+
     // HOLGER - HACK
     PP_Complex = TRUE;
 

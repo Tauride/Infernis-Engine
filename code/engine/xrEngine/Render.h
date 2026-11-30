@@ -305,6 +305,8 @@ public:
 
     // Rain puddles (IGame_Level::Puddles) are drawn by this renderer and switched on
     virtual bool PuddlesEnabled() const { return false; }
+    // The renderer draws the wet ground of the level's wet mask (level.wetmask).
+    virtual bool WetMaskEnabled() const { return false; }
 
     // Render mode
     virtual void rmNear() = 0;

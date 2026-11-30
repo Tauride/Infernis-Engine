@@ -1,5 +1,15 @@
 #include "stdafx.h"
 #include "LevelWetMask.h"
+#include "GameMtlLib.h"
+
+namespace
+{
+	u16 FindMaterial(const char* Name)
+	{
+		const auto Material = GMLib.GetMaterialIt(Name);
+		return Material == GMLib.LastMaterial() ? GAMEMTL_NONE_IDX : u16(Material - GMLib.FirstMaterial());
+	}
+}
 
 void CLevelWetMask::Clear()
 {
@@ -8,6 +18,45 @@ void CLevelWetMask::Clear()
 	Pixels.shrink_to_fit();
 	Heights.clear();
 	Heights.shrink_to_fit();
+	Rates.clear();
+	Rates.shrink_to_fit();
+	WaterMaterial = GAMEMTL_NONE_IDX;
+	HumanMaterial = GAMEMTL_NONE_IDX;
+}
+
+float CLevelWetMask::WetnessAt(const Fvector& Position, float Wetness, float Tolerance) const
+{
+	if (Rates.empty() || Wetness <= 0.f)
+		return 0.f;
+	const float U = (Position.x - Header.min_x) / (Header.max_x - Header.min_x);
+	const float V = 1.f - (Position.z - Header.min_z) / (Header.max_z - Header.min_z);
+	if (U < 0.f || V < 0.f || U >= 1.f || V >= 1.f)
+		return 0.f;
+	const size_t Cell = size_t(u32(V * float(Header.height_height))) * Header.height_width + u32(U * float(Header.height_width));
+
+	const u16 Height = Heights[Cell];
+	if (Height == WETMASK_HEIGHT_NONE)
+		return 0.f;
+	const float Ground = Header.height_min + float(Height) / 65534.f * (Header.height_max - Header.height_min);
+	if (std::abs(Position.y - Ground) > Tolerance)
+		return 0.f;
+
+	// (CWetMask::LocalWetness in the editor, local_wetness in water_puddles_mask.ps)
+	const float Rate = float(Rates[Cell]) / 255.f;
+	if (Rate <= 0.f)
+		return 0.f;
+	return clampr((Wetness - (1.f - Rate)) / 0.25f, 0.f, 1.f);
+}
+
+SGameMtlPair* CLevelWetMask::GetStepPair(u16 Material) const
+{
+	if (WaterMaterial == GAMEMTL_NONE_IDX)
+		return nullptr;
+	SGameMtlPair* Own = Material != GAMEMTL_NONE_IDX ? GMLib.GetMaterialPair(Material, WaterMaterial) : nullptr;
+	if (Own && !Own->StepSounds.empty())
+		return Own;
+	SGameMtlPair* Human = HumanMaterial != GAMEMTL_NONE_IDX ? GMLib.GetMaterialPair(HumanMaterial, WaterMaterial) : nullptr;
+	return Human && !Human->StepSounds.empty() ? Human : nullptr;
 }
 
 void CLevelWetMask::ReleasePixels()
@@ -79,6 +128,24 @@ void CLevelWetMask::Load()
 
 		Header = Read;
 		Loaded = true;
+
+		// The rate under each height cell, for WetnessAt. (A reload for the renderer finds it made already.)
+		Rates.assign(Cells, 0);
+		for (u32 Y = 0; Y < Read.height; ++Y)
+		{
+			const u8* Row = Pixels.data() + size_t(Y) * Read.width * 3;
+			const size_t CellRow = size_t(std::min(Read.height_height - 1, u32(u64(Y) * Read.height_height / Read.height))) * Read.height_width;
+			for (u32 X = 0; X < Read.width; ++X)
+			{
+				const u8 Rate = Row[X * 3 + 1];
+				if (!Rate)
+					continue;
+				u8& Kept = Rates[CellRow + std::min(Read.height_width - 1, u32(u64(X) * Read.height_width / Read.width))];
+				Kept = std::max(Kept, Rate);
+			}
+		}
+		WaterMaterial = FindMaterial("materials\\water");
+		HumanMaterial = FindMaterial("creatures\\human");
 	} while (false);
 	FS.r_close(File);
 

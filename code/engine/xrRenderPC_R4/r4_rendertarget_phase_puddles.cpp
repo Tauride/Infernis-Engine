@@ -38,15 +38,17 @@ void CRenderTarget::phase_puddles() {
         return;
 
     // Their reflections read the frame as it is now: the forward pass draws into it, so they get a copy.
+    // (Under a wet mask the copy also gives the light on the ground, for the mud of a masked puddle.)
     const bool Reflections = !!ps_r2_ls_flags_ext.test(R4FLAGEXT_PUDDLES_SSR);
-    if (Reflections)
+    const bool Masked = m_wetmask_ready && RImplementation.WetMaskEnabled();
+    if (Reflections || Masked)
         puddles_copy_frame();
 
     RCache.set_xform_world(Fidentity);
     RCache.set_Shader(s_puddles);
     // Where a puddle stands on ground the level's wet mask marks, the mask shapes its surface too: how much it
-    // mirrors, how muddy it is, and how early it shows (water_puddles.ps).
-    const bool Masked = m_wetmask_ready && RImplementation.WetMaskEnabled();
+    // mirrors and how muddy it is (water_puddles.ps). The rate only says where the mask applies: when and how
+    // high a puddle stands is the puddle's own.
     RCache.set_c("puddle_params", Reflections ? 1.f : 0.f, Wetness, Masked ? 1.f : 0.f, 0.f);
     if (Masked) {
         const SWetMaskHeader& Header = g_pGameLevel->WetMask.GetHeader();

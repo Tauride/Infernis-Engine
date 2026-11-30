@@ -152,8 +152,9 @@ void CStepManager::on_animation_start(MotionID motion_id, CBlend* blend) {
 // stand above the ground the object is on, by no more than puddle_step_depth: deeper than that it is not a
 // puddle under the feet but a quad that hangs over lower ground or lies over a floor above.
 static const float puddle_step_depth = 0.5f;
-// A puddle is shallow water: its steps are quieter than the water material's own, and only some of them
-// raise a splash.
+// A puddle is shallow water: only some of its steps raise a splash, and the player's own steps in it sound
+// quieter than the water material's. The volume of a step is also how far NPCs hear it (xrSound takes the range
+// of a sound's event from its volume), so other walkers' steps keep theirs.
 static const float puddle_step_volume = 0.5f;
 static const float puddle_splash_chance = 0.35f;
 
@@ -231,7 +232,8 @@ void CStepManager::update(bool b_hud_view) {
 
             if (b_play && is_on_ground())
                 m_step_sound.play_next(mtl_pair, m_object,
-                                       m_step_info.params.step[i].power * (in_puddle ? puddle_step_volume : 1.f),
+                                       m_step_info.params.step[i].power *
+                                           (in_puddle && b_hud_view ? puddle_step_volume : 1.f),
                                        b_hud_view);
 
             // Играть партиклы

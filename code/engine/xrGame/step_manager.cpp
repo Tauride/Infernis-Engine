@@ -181,21 +181,24 @@ static bool puddle_step(CEntityAlive* object, const Fvector& foot, float wetness
 // step keeps the ground's own sound and gets a quiet water step with it; nothing splashes, and the ground
 // raises no dust. Where the ground is only damp the step is the ground's.
 static const float wet_ground_step_volume = 0.3f;   // of the step's own volume
-static const float wet_ground_step_from = 0.45f;    // the wetness from which the ground stands as water
+static const float wet_ground_step_from = 0.6f;     // the wetness from which the ground stands as water
 static const float wet_ground_step_height = 0.5f;   // how far a foot may be from the painted ground
 
-static SGameMtlPair* wet_ground_step(CEntityAlive* object, const Fvector& foot) {
+// True on standing water; pair: the water step to play with the ground's, null if the walker has none.
+static bool wet_ground_step(CEntityAlive* object, const Fvector& foot, SGameMtlPair*& pair) {
+    pair = nullptr;
     if (!::Render->WetMaskEnabled())
-        return nullptr;
+        return false;
     const CLevelWetMask& mask = Level().WetMask;
     if (!mask.Valid())
-        return nullptr;
+        return false;
     Fvector place;
     place.set(foot.x, object->Position().y, foot.z);
     if (mask.WetnessAt(place, g_pGamePersistent->Environment().wetness_factor, wet_ground_step_height) <
         wet_ground_step_from)
-        return nullptr;
-    return mask.GetStepPair(object->material().self_material_idx());
+        return false;
+    pair = mask.GetStepPair(object->material().self_material_idx());
+    return true;
 }
 
 void CStepManager::update(bool b_hud_view) {
@@ -252,10 +255,11 @@ void CStepManager::update(bool b_hud_view) {
                             wetness, mtl_pair, splash_position);
 
             // (a puddle standing on wet ground is the puddle's step)
-            SGameMtlPair* const wet_pair = b_play && is_on_ground() && !in_puddle
-                ? wet_ground_step(m_object, m_foot_bones[i] != BI_NONE ? get_foot_position(ELegType(i))
-                                                                       : m_object->Position())
-                : nullptr;
+            SGameMtlPair* wet_pair = nullptr;
+            const bool on_wet_ground = b_play && is_on_ground() && !in_puddle &&
+                wet_ground_step(m_object,
+                                m_foot_bones[i] != BI_NONE ? get_foot_position(ELegType(i)) : m_object->Position(),
+                                wet_pair);
 
             if (b_play && is_on_ground())
                 m_step_sound.play_next(mtl_pair, m_object,
@@ -268,7 +272,7 @@ void CStepManager::update(bool b_hud_view) {
                 m_wet_step_sound.play_next(wet_pair, m_object,
                                            m_step_info.params.step[i].power * wet_ground_step_volume, b_hud_view);
 
-            if (b_play && !mtl_pair->CollideParticles.empty() && !wet_pair &&
+            if (b_play && !mtl_pair->CollideParticles.empty() && !on_wet_ground &&
                 (!in_puddle || ::Random.randF() < puddle_splash_chance)) {
                 LPCSTR ps_name =
                     *mtl_pair

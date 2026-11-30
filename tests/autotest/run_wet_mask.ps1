@@ -37,14 +37,17 @@ if (-not $Mask -and -not $own) { throw 'The pack has no level.wetmask: give one 
 $item = Get-Item $pack -Force
 $wasHidden = [bool]($item.Attributes -band [IO.FileAttributes]::Hidden)
 $item.Attributes = $item.Attributes -band (-bnot [IO.FileAttributes]::Hidden)
-if ($Mask -and $own) { Move-Item $target $aside }
-if ($Mask) { Copy-Item $Mask $target }
 try {
+    if ($Mask -and $own) { Move-Item $target $aside }
+    if ($Mask) { Copy-Item $Mask $target }
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run.ps1') $scenarioPath -GameDir $GameDir -Renderer r4
     $code = $LASTEXITCODE
 } finally {
-    if ($Mask) { Remove-Item $target -Force }
-    if (Test-Path $aside) { Move-Item $aside $target }
+    # (the test mask is there only if the copy went through; the pack's own goes back either way)
+    if (Test-Path $aside) {
+        if (Test-Path $target) { Remove-Item $target -Force }
+        Move-Item $aside $target
+    } elseif ($Mask -and (Test-Path $target)) { Remove-Item $target -Force }
     if ($wasHidden) { $item.Attributes = $item.Attributes -bor [IO.FileAttributes]::Hidden }
 }
 exit $code

@@ -41,8 +41,19 @@ float CLevelWetMask::WetnessAt(const Fvector& Position, float Wetness, float Tol
 	if (std::abs(Position.y - Ground) > Tolerance)
 		return 0.f;
 
+	// The rate, blended between the four cells around the place: a cell holds the strongest rate under it, and
+	// taken whole it would reach a metre past the edge of a painted spot.
+	const float X = U * float(Header.height_width) - 0.5f, Y = V * float(Header.height_height) - 0.5f;
+	const int X0 = int(std::floor(X)), Y0 = int(std::floor(Y));
+	const float FX = X - float(X0), FY = Y - float(Y0);
+	float Rate = 0.f;
+	for (int J = 0; J < 2; ++J)
+		for (int I = 0; I < 2; ++I)
+		{
+			const int CX = std::clamp(X0 + I, 0, int(Header.height_width) - 1), CY = std::clamp(Y0 + J, 0, int(Header.height_height) - 1);
+			Rate += float(Rates[size_t(CY) * Header.height_width + CX]) / 255.f * (I ? FX : 1.f - FX) * (J ? FY : 1.f - FY);
+		}
 	// (CWetMask::LocalWetness in the editor, local_wetness in water_puddles_mask.ps)
-	const float Rate = float(Rates[Cell]) / 255.f;
 	if (Rate <= 0.f)
 		return 0.f;
 	return clampr((Wetness - (1.f - Rate)) / 0.25f, 0.f, 1.f);
@@ -129,7 +140,7 @@ void CLevelWetMask::Load()
 		Header = Read;
 		Loaded = true;
 
-		// The rate under each height cell, for WetnessAt. (A reload for the renderer finds it made already.)
+		// The rate under each height cell, for WetnessAt. (Made again on a reload for the renderer.)
 		Rates.assign(Cells, 0);
 		for (u32 Y = 0; Y < Read.height; ++Y)
 		{

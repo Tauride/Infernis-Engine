@@ -52,8 +52,8 @@ powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\n
 | `soc_cordon_perf.cfg` | SoC port: frame times on Cordon at six places, no frame rate limit; run with `-UserSettings` for the player's resolution and quality (`-Set` to change a setting for the run), and `-Tracy <file>` on a build with `XR_TRACY` for a profiler capture (README, "Frame times and the Tracy profiler"; needs the SoC addon pack) | ~95 s |
 | `soc_cordon_sdk_perf.cfg` | SoC port: the same frame times on the Cordon built by the Level Editor; run with `-Pack 20_sdk_cordon -UserSettings` (`-Pack` shows the hidden addon pack for the run) | ~95 s |
 | `puddles.cfg` | rain puddles from `level.puddles`: read, drawn dry / full / half, reflections and the switch, a walk through one, rain filling them (run with `tests\autotest\run_puddles.ps1`, which handles the fixture) | ~30 s |
-| `wet_mask.cfg` | wet ground from `level.wetmask` on the SDK-built Cordon: read, drawn dry / wet at three levels, reflections and the switch (run with `tests\autotest\run_wet_mask.ps1 -Mask <level.wetmask from the Level Editor>`) |
-| `wet_mask_steps.cfg` | steps on wet ground: the `level.wet_ground` lookup on and off a painted spot, and a walk across it (run with `tests\autotest\run_wet_mask.ps1 -Scenario wet_mask_steps.cfg -Mask <the test mask> -Replace`) |
+| `wet_mask.cfg` | wet ground from `level.wetmask` on the SDK-built Cordon: read, drawn dry / wet at three levels, reflections and the switch (run with `tests\autotest\run_wet_mask.ps1 -Mask <level.wetmask from the Level Editor>`) | ~25 s |
+| `wet_mask_steps.cfg` | steps on wet ground: the `level.wet_ground` lookup on and off a painted spot, and a walk across it (run with `tests\autotest\run_wet_mask.ps1 -Scenario wet_mask_steps.cfg -Mask <the test mask> -Replace`) | ~20 s |
 | `pose.cfg` | the `pose` step puts the actor and the camera where it says | ~17 s |
 | `ui_inventory.cfg` | in a level: inventory opened with the bound key, an item found by section, closed | ~17 s |
 | `selftest_*.cfg` | the harness itself (crash and timeout paths) | ~3-25 s |

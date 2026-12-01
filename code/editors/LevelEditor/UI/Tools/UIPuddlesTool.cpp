@@ -62,6 +62,7 @@ void UIPuddlesTool::Draw()
 				}
 				if (ImGui::SliderFloat("Preview wetness", &Mask.m_PreviewWetness, 0.f, 1.f, "%.2f"))
 					PreviewChanged = true;
+				ImGui::TextWrapped("Result shows where the ground gets wet. In the game the border is softer: damp ground first, standing water further in.");
 				bool Draw = !!Mask.m_Flags.is(CWetMask::flDraw);
 				if (ImGui::Checkbox("Draw", &Draw))
 				{

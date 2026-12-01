@@ -200,10 +200,12 @@ public:
         float value = 0.f;
         if (args && 1 == sscanf(args, "%f", &value))
             wetness = clampr(value, 0.f, 1.f);
-        Msg("- g_rain_wetness %.2f (puddles on this level: %u)", wetness,
-            u32(g_pGameLevel->Puddles.GetSurfaces().size()));
+        Msg("- g_rain_wetness %.2f (puddles on this level: %u; wet mask: %s)", wetness,
+            u32(g_pGameLevel->Puddles.GetSurfaces().size()), g_pGameLevel->WetMask.Valid() ? "yes" : "none");
     }
-    virtual void Info(TInfo& I) { xr_strcpy(I, "ground wetness 0..1; the rain puddles fill by it"); }
+    virtual void Info(TInfo& I) {
+        xr_strcpy(I, "ground wetness 0..1; the rain puddles fill by it, and the ground of the wet mask gets wet");
+    }
     virtual void Save(IWriter*) {}
 };
 

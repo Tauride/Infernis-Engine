@@ -444,6 +444,7 @@ u32 CPHWorld::CalcNumSteps(u32 dTime) {
 };
 
 void CPHWorld::FrameStep(dReal step) {
+    XR_PROFILE_ZONE("Physics::FrameStep");
     if (IsFreezed())
         return;
 

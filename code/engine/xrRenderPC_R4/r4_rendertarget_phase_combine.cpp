@@ -80,6 +80,7 @@ void CRenderTarget::phase_combine() {
 
     // draw skybox
     if (1) {
+        PIX_EVENT(SKY_AND_CLOUDS);
         //	Moved to shader!
         // RCache.set_ColorWriteEnable					();
         //	Moved to shader!
@@ -273,6 +274,7 @@ void CRenderTarget::phase_combine() {
         //	TODO: DX10: CHeck this!
         // g_pGamePersistent->Environment().RenderClouds	();
         RImplementation.render_forward();
+        PIX_EVENT(PP_UI_MAIN);
         if (g_pGamePersistent && !Device.scopeLensPass)
             g_pGamePersistent->OnRenderPPUI_main(); // PP-UI
     }
@@ -345,9 +347,15 @@ void CRenderTarget::phase_combine() {
         PP_Complex = FALSE;
 
     if (!_menu_pp && !Device.scopeLensPass) {
-        if (ps_r2_rain_drops_flags.test(R2FLAG_RAIN_DROPS))
+        if (ps_r2_rain_drops_flags.test(R2FLAG_RAIN_DROPS)) {
+            PIX_EVENT(PhaseRainDrops);
             PhaseRainDrops();
+        }
     }
+
+    // Anti-aliasing of the finished frame (r4_aa_mode, without MSAA), before the final combine reads it
+    if (!_menu_pp && RImplementation.SmaaEnabled())
+        phase_smaa();
 
     // HOLGER - HACK
     PP_Complex = TRUE;
@@ -469,8 +477,11 @@ void CRenderTarget::phase_combine() {
 
     //	if FP16-BLEND !not! supported - draw flares here, overwise they are already in the bloom
     //target
-    /* if (!RImplementation.o.fp16_blend)*/ g_pGamePersistent->Environment()
-        .RenderFlares(); // lens-flares
+    {
+        PIX_EVENT(ENV_FLARES);
+        /* if (!RImplementation.o.fp16_blend)*/ g_pGamePersistent->Environment()
+            .RenderFlares(); // lens-flares
+    }
 
     //	PP-if required
     // The lens image is copied from rt_Generic_0, not from the back buffer.

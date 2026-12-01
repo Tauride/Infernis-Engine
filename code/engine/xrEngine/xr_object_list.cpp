@@ -185,6 +185,7 @@ void CObjectList::clear_crow_vec(Objects& o) {
 }
 
 void CObjectList::Update(bool bForce) {
+    XR_PROFILE_ZONE("ObjectList::Update");
     if (!Device.Paused() || bForce) {
         // Clients
         if (Device.fTimeDelta > EPS_S || bForce) {

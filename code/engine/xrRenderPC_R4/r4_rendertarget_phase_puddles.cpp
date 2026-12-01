@@ -38,20 +38,25 @@ void CRenderTarget::phase_puddles() {
         return;
 
     // Their reflections read the frame as it is now: the forward pass draws into it, so they get a copy.
+    // (Under a wet mask the copy also gives the light on the ground, for the mud of a masked puddle.)
     const bool Reflections = !!ps_r2_ls_flags_ext.test(R4FLAGEXT_PUDDLES_SSR);
-    if (Reflections) {
-        if (RImplementation.o.dx10_msaa)
-            HW.pContext->ResolveSubresource(rt_PuddlesImage->pTexture->surface_get(), 0,
-                                            rt_Generic_0_r->pTexture->surface_get(), 0,
-                                            DXGI_FORMAT_R8G8B8A8_UNORM);
-        else
-            HW.pContext->CopyResource(rt_PuddlesImage->pTexture->surface_get(),
-                                      rt_Generic_0->pTexture->surface_get());
-    }
+    const bool Masked = m_wetmask_ready && RImplementation.WetMaskEnabled();
+    if (Reflections || Masked)
+        puddles_copy_frame();
 
     RCache.set_xform_world(Fidentity);
     RCache.set_Shader(s_puddles);
-    RCache.set_c("puddle_params", Reflections ? 1.f : 0.f, Wetness, 0.f, 0.f);
+    // Where a puddle stands on ground the level's wet mask marks, the mask shapes its surface too: how much it
+    // mirrors and how muddy it is (water_puddles.ps). The rate only says where the mask applies: when and how
+    // high a puddle stands is the puddle's own.
+    RCache.set_c("puddle_params", Reflections ? 1.f : 0.f, Wetness, Masked ? 1.f : 0.f, 0.f);
+    if (Masked) {
+        const SWetMaskHeader& Header = g_pGameLevel->WetMask.GetHeader();
+        RCache.set_c("wetmask_box", Header.min_x, Header.min_z, 1.f / (Header.max_x - Header.min_x),
+                     1.f / (Header.max_z - Header.min_z));
+        RCache.set_c("wetmask_mud", float(color_get_R(Header.mud_color)) / 255.f,
+                     float(color_get_G(Header.mud_color)) / 255.f, float(color_get_B(Header.mud_color)) / 255.f, 0.f);
+    }
     RCache.set_Geometry(g_puddles);
     RCache.set_CullMode(CULL_NONE);
 

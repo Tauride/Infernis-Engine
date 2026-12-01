@@ -33,6 +33,11 @@ light::~light() {
     
     set_active(false);
 
+#if RENDER == R_R4
+    // a visibility query still in flight (they are read a frame later) goes back to the pool
+    vis_forget();
+#endif
+
 #if (RENDER == R_R2) || (RENDER == R_R3) || (RENDER == R_R4)
     // C++11 Range-based for loop для безпечного видалення з рендера
     for (auto*& l : RImplementation.Lights_LastFrame) {

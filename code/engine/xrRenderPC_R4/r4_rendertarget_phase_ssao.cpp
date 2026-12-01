@@ -6,6 +6,7 @@ void set_viewport(ID3DDeviceContext* dev, float w, float h) {
 }
 
 void CRenderTarget::phase_ssao() {
+    PIX_EVENT(phase_ssao);
     u32 Offset = 0;
 
     FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -99,6 +100,7 @@ void CRenderTarget::phase_ssao() {
 }
 
 void CRenderTarget::phase_downsamp() {
+    PIX_EVENT(phase_downsamp);
     // DON'T DO THIS!!!
     // IDirect3DSurface9 *source, *dest;
     // rt_Position->pSurface->GetSurfaceLevel(0, &source);

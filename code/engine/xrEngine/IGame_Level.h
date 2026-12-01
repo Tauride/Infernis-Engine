@@ -7,6 +7,7 @@
 #include "xr_object_list.h"
 #include "../xrcdb/xr_area.h"
 #include "LevelPuddles.h"
+#include "LevelWetMask.h"
 
 // refs
 class ENGINE_API CCameraManager;
@@ -135,6 +136,8 @@ public:
 
     // Rain puddles of the level (level.puddles); loaded by the renderer that draws them.
     CLevelPuddles Puddles;
+    // Ground that turns wet and reflective in rain (level.wetmask); loaded by the renderer that draws it.
+    CLevelWetMask WetMask;
     // Current fill of the puddles, 0 when the level has none or the renderer does not draw them.
     float GetPuddleWetness() const;
 };

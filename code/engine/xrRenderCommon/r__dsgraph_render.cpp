@@ -277,6 +277,7 @@ void sort_tlist_mat(
 }
 
 void R_dsgraph_structure::r_dsgraph_render_graph(u32 _priority, bool _clear) {
+    XR_PROFILE_ZONE("dsgraph::render_graph");
 
     // PIX_EVENT(r_dsgraph_render_graph);
     Device.Statistic->RenderDUMP.Begin();
@@ -616,6 +617,7 @@ void R_dsgraph_structure::r_dsgraph_render_hud_ui() {
 //////////////////////////////////////////////////////////////////////////
 // strict-sorted render
 void R_dsgraph_structure::r_dsgraph_render_sorted(bool renderHUD) {
+    XR_PROFILE_ZONE("dsgraph::render_sorted");
     // Sorted (back to front)
     mapSorted.traverseRL(sorted_L1);
     mapSorted.clear();

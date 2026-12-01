@@ -126,6 +126,21 @@ endforeach()
 
 include_directories(code/3rd-party code/engine code/utils ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
+# Tracy profiler (x64 only). The client is compiled into xrCore.dll, which exports it
+# (TRACY_EXPORTS); every other project imports it. TRACY_ON_DEMAND: nothing is recorded
+# until the Tracy profiler (same version, see code/3rd-party/tracy/VERSION.txt) connects.
+# Instrument code with the XR_PROFILE_* macros of xrCore/xrProfiling.h.
+option(XR_TRACY "build with the Tracy profiler client (x64 only)" OFF)
+if (XR_TRACY)
+    if (ARCH_X86)
+        message(FATAL_ERROR "XR_TRACY is only supported in the x64 build")
+    endif()
+    message(STATUS "Tracy profiler client enabled")
+    # TRACY_ONLY_LOCALHOST: accept profiler connections from this PC only.
+    add_compile_definitions(TRACY_ENABLE TRACY_ON_DEMAND TRACY_ONLY_LOCALHOST TRACY_IMPORTS)
+    include_directories(code/3rd-party/tracy/public)
+endif()
+
 # 3d-party
 if (BUILD_TESTS)
     set(gtest_force_shared_crt ON)

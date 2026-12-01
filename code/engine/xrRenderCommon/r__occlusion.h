@@ -25,6 +25,9 @@ private:
     xr_vector<_Q> pool;  // sorted (max ... min), insertions are usually at the end
     xr_vector<_Q> used;  // id's are generated from this and it is cleared from back only
     xr_vector<u32> fids; // free id's
+    u32 generation{0};   // counts occq_destroy: an id from before it names nothing now
+
+    void occq_release(u32& ID); // the query of this id goes back to the pool
 public:
 #if defined(USE_DX10) || defined(USE_DX11)
     typedef u64 occq_result;
@@ -40,4 +43,13 @@ public:
     u32 occq_begin(u32& ID); // returns 'order'
     void occq_end(u32& ID);
     occq_result occq_get(u32& ID);
+
+    // Queries read without waiting, for a result that may come a frame later.
+    // occq_try_get: false while the GPU has not finished the query (ask again later);
+    // true with the result, and the id is free again.
+    bool occq_try_get(u32& ID, occq_result& fragments);
+    // gives up a query nobody will read
+    void occq_free(u32& ID);
+    // the same for an id kept over frames: only if no occq_destroy came in between
+    u32 occq_generation() const { return generation; }
 };

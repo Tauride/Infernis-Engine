@@ -470,14 +470,30 @@ bool ignore_name(const char* _name) {
 // be interpolated by FindNextFile()
 
 bool ignore_path(const char* _path) {
+    // FILE_FLAG_BACKUP_SEMANTICS: without it a folder cannot be opened, and every folder was
+    // taken for a name that does not exist. A checked rescan of a path with sub-folders
+    // (the options' sound tab lists $game_sounds$) then dropped all loose files below it
+    // from the index.
     HANDLE h = CreateFile(_path, 0, 0, NULL, OPEN_EXISTING,
-                          FILE_ATTRIBUTE_READONLY | FILE_FLAG_NO_BUFFERING, NULL);
+                          FILE_ATTRIBUTE_READONLY | FILE_FLAG_NO_BUFFERING | FILE_FLAG_BACKUP_SEMANTICS,
+                          NULL);
 
     if (h != INVALID_HANDLE_VALUE) {
         CloseHandle(h);
         return false;
     } else
         return true;
+}
+
+// The probe of ignore_path is for names the ANSI listing could not give as they are (the
+// characters outside the code page come back replaced). A plain ASCII name is what is on the
+// disk, and opening a handle for each of them made a checked rescan of a big folder (twelve
+// thousand loose sound files) take half a second.
+static bool name_needs_check(const char* name) {
+    for (const char* c = name; *c; ++c)
+        if ((*c & 0x80) || *c == '?')
+            return true;
+    return false;
 }
 
 bool CLocatorAPI::Recurse(const char* path) {
@@ -502,13 +518,13 @@ bool CLocatorAPI::Recurse(const char* path) {
         xr_strcat(full_path, sFile.name);
 
         // çàãîíÿåì â âåêòîð äëÿ òîãî *.db* ïðèõîäèëè â ñîðòèðîâàííîì ïîðÿäêå
-        if (!ignore_name(sFile.name) && !ignore_path(full_path))
+        if (!ignore_name(sFile.name) && !(name_needs_check(sFile.name) && ignore_path(full_path)))
             rec_files.push_back(sFile);
 
         while (_findnext(hFile, &sFile) == 0) {
             xr_strcpy(full_path, sizeof(full_path), path);
             xr_strcat(full_path, sFile.name);
-            if (!ignore_name(sFile.name) && !ignore_path(full_path))
+            if (!ignore_name(sFile.name) && !(name_needs_check(sFile.name) && ignore_path(full_path)))
                 rec_files.push_back(sFile);
         }
     } else {

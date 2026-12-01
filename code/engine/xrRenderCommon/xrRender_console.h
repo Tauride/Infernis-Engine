@@ -16,6 +16,7 @@ extern ECORE_API u32 ps_r_sun_quality; //	=	0;
 extern ECORE_API xr_token qsun_quality_token[];
 
 extern ECORE_API u32 ps_r3_msaa; //	=	0;
+extern ECORE_API u32 ps_r4_aa_mode; // 0: MSAA (r3_msaa), 1: SMAA
 extern ECORE_API xr_token qmsaa_token[];
 
 extern ECORE_API u32 ps_r3_msaa_atest; //=	0;
@@ -123,6 +124,7 @@ extern ECORE_API float ps_r2_dhemi_light_flow;  // .1f
 extern ECORE_API int ps_r2_dhemi_count;         // 5
 extern ECORE_API float ps_r2_slight_fade;       // 1.f
 extern ECORE_API int ps_r2_wait_sleep;
+extern ECORE_API int ps_r4_occq_async;
 
 //	x - min (0), y - focus (1.4), z - max (100)
 extern ECORE_API Fvector3 ps_r2_dof;
@@ -196,6 +198,8 @@ enum {
     R4FLAGEXT_DETAIL_INSTANCING = (1 << 10), // R4: grass drawn instanced (read when the renderer starts)
     R4FLAGEXT_PUDDLES = (1 << 11),            // R4: rain puddles from level.puddles
     R4FLAGEXT_PUDDLES_SSR = (1 << 12),        // R4: screen-space reflections on the rain puddles
+    R4FLAGEXT_WET_MASK = (1 << 13),           // R4: wet ground from level.wetmask
+    R4FLAGEXT_SUN_SKIP_INDOORS = (1 << 15),   // R4: no sun pass when no sector in view can be lit by the sun
 };
 
 extern ECORE_API Flags32 ps_r2_rain_drops_flags;

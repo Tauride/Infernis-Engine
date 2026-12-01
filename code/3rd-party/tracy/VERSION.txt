@@ -1,0 +1,3 @@
+Tracy profiler client 0.15.0 (https://github.com/wolfpld/tracy, commit f2a4f25).
+Client only: public/ and LICENSE. The profiler application and the tools (tracy-profiler,
+tracy-capture, tracy-csvexport) must be of the same version.

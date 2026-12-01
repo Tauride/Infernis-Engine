@@ -133,6 +133,7 @@ CHUDManager::~CHUDManager() {
 
 //--------------------------------------------------------------------
 void CHUDManager::OnFrame() {
+    XR_PROFILE_ZONE("HUD::OnFrame");
     if (!psHUD_Flags.is(HUD_DRAW_RT2))
         return;
 
@@ -149,6 +150,7 @@ void CHUDManager::OnFrame() {
 ENGINE_API extern float psHUD_FOV;
 
 void CHUDManager::Render_First() {
+    XR_PROFILE_ZONE("HUD::Render_First");
     if (!psHUD_Flags.is(HUD_WEAPON | HUD_WEAPON_RT | HUD_WEAPON_RT2 | HUD_DRAW_RT2))
         return;
     if (0 == pUIGame)
@@ -185,6 +187,7 @@ bool need_render_hud() {
 }
 
 void CHUDManager::Render_Last() {
+    XR_PROFILE_ZONE("HUD::Render_Last");
     if (!psHUD_Flags.is(HUD_WEAPON | HUD_WEAPON_RT | HUD_WEAPON_RT2 | HUD_DRAW_RT2))
         return;
     if (0 == pUIGame)
@@ -225,6 +228,7 @@ void CHUDManager::RenderActiveItemUI() {
 extern ENGINE_API BOOL bShowPauseString;
 //отрисовка элементов интерфейса
 void CHUDManager::RenderUI() {
+    XR_PROFILE_ZONE("HUD::RenderUI");
     if (!psHUD_Flags.is(HUD_DRAW_RT2))
         return;
 

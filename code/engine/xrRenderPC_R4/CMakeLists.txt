@@ -30,6 +30,8 @@ set(CORE_TARGET r4_rendertarget.h
                 r4_rendertarget_phase_PP.cpp
                 r4_rendertarget_phase_puddles.cpp
                 r4_rendertarget_phase_rain.cpp
+                r4_rendertarget_phase_wetmask.cpp
+                r4_rendertarget_phase_smaa.cpp
                 r4_rendertarget_phase_scene.cpp
                 r4_rendertarget_phase_smap_D.cpp
                 r4_rendertarget_phase_smap_S.cpp

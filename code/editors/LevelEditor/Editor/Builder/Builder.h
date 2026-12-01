@@ -134,6 +134,7 @@ protected:
     bool	BuildAIMap				(bool Legacy);
     bool	BuildWallmarks			();
     bool	BuildPuddles			(); // level.puddles, or none when the scene has no puddles
+    bool	BuildWetMask			(); // level.wetmask, or none when the scene has no wet mask
     bool 	CompileStatic		   	(bool b_selected_only);
 
 	int 	m_iDefaultSectorNum;

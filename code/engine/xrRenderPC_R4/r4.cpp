@@ -1587,6 +1587,11 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     // The rain puddle shaders are new with this engine and still being tuned: keyed by source as well
     const bool puddle_shader = 0 == strncmp(name, "water_puddles", 13);
     const bool source_keyed = scope_lens_shader || detail_shader || puddle_shader;
+    // With PBR rendering on the rain gloss pass blends with two outputs (dx10RainBlender.cpp). Bytecode cached
+    // before that has one output, and the blend would then read an output nobody writes: such a cache entry
+    // must not be found. The source key above would not do: it is the key of the two-line wrapper file.
+    const bool rain_gloss_two_outputs =
+        0 == strncmp(name, "rain_apply_gloss", 16) && infernis_pbr_rendering_enabled();
     bool loaded_from_cache = false;
 
     string_path folder_name, folder;
@@ -1605,7 +1610,8 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     FS.file_list(m_file_set, folder_name, FS_ListFiles | FS_RootOnly, "*");
 
     string_path temp_file_name, file_name;
-    if (detail_shader || !match_shader_id(name, sh_name, m_file_set, temp_file_name)) {
+    if (detail_shader || rain_gloss_two_outputs ||
+        !match_shader_id(name, sh_name, m_file_set, temp_file_name)) {
         string_path file;
         xr_strcpy(file, "shaders_cache\\r4\\");
         xr_strcat(file, name);
@@ -1623,6 +1629,8 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
             if (detail_shader)
                 xr_strcat(file, o.detail_instancing ? "_i" : "_b");
         }
+        if (rain_gloss_two_outputs)
+            xr_strcat(file, "_2out");
         FS.update_path(file_name, "$app_data_root$", file);
     } else {
         xr_strcpy(file_name, folder_name);

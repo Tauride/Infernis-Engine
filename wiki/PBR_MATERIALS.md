@@ -142,4 +142,4 @@ The console variable `r4_pbr_debug_view` switches what the DX10/DX11 renderers s
 
 The autotest scenario `tests/autotest/pbr_reference.cfg` (run with `tests\autotest\run_pbr_reference.ps1`) takes a picture in each view of twelve reference materials in layout 1, of the same twelve as version 2 materials, of six version 2 materials that each check one feature, and of static level geometry with version 2 sidecars.
 
-Rain: the pass that makes surfaces wet under rain lowers the roughness of a PBR pixel (a fully wet one keeps a fifth of it) and darkens its base color less the more metallic it is. A legacy pixel gets its gloss raised and its color darkened, as before. `tests/autotest/pbr_rain.cfg` takes the pictures (`run_pbr_reference.ps1 -Scenario pbr_rain.cfg`).
+Rain, DX11 renderer: the pass that makes surfaces wet under rain lowers the roughness of a PBR pixel (a fully wet one keeps a fifth of it) and darkens its base color less the more metallic it is. A legacy pixel gets its gloss raised and its color darkened, as before. `tests/autotest/pbr_rain.cfg` takes the pictures (`run_pbr_reference.ps1 -Scenario pbr_rain.cfg`).

@@ -99,6 +99,8 @@ void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, ID3DDepthStencil
         RCache.set_RT(_2->pRT, 1);
     else
         RCache.set_RT(NULL, 1);
+    RCache.set_RT(NULL, 2);
+    RCache.set_RT(NULL, 3); // the material target of the G-buffer pass
     RCache.set_ZB(zb);
     //	RImplementation.rmNormal				();
 }

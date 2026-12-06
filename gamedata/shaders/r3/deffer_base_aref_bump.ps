@@ -29,7 +29,9 @@ f_deffer 	main	( p_bumped I )
 #if !defined(MSAA_ALPHATEST_DX10_1)
 	surface_bumped 	S 		= sload 	(I);
 
-#if	!( defined(MSAA_ALPHATEST_DX10_1_ATOC) || defined(MSAA_ALPHATEST_DX10_0_ATOC) )
+	// IE_MATERIAL_CLIP: the alpha test comes from a version 2 material on a blender without the
+	// alpha-to-coverage pass, so the shader clips in that mode too
+#if	!( defined(MSAA_ALPHATEST_DX10_1_ATOC) || defined(MSAA_ALPHATEST_DX10_0_ATOC) ) || defined(IE_MATERIAL_CLIP)
 	clip					(S.base.w-def_aref);
 #endif	//	!( defined(MSAA_ALPHATEST_DX10_1_ATOC) || defined(MSAA_ALPHATEST_DX10_1_ATOC) )
 #ifdef 	MSAA_ALPHATEST_DX10_1_ATOC

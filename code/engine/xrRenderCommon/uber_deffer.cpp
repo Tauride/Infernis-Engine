@@ -29,7 +29,10 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
         materialSurface && infernis_pbr_rendering_enabled()
             ? DEV->m_textures_description.GetMaterialV2(fname)
             : nullptr;
-    if (materialV2 && materialV2->m_alpha_test)
+    // Alpha test asked by the material on a blender that has none: the shader has to clip by itself,
+    // also where MSAA alpha test otherwise leaves that to the blender's alpha-to-coverage pass.
+    const bool materialClip = materialV2 && materialV2->m_alpha_test && !_aref;
+    if (materialClip)
         _aref = TRUE;
 #endif
 
@@ -63,10 +66,11 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 #ifdef USE_DX11
     if (materialV2) {
         // deffer_<vs>[_lmh]_bump + deffer_<ps>[_lmh][_aref]_bump, named by what the material has
+        // (the vertex shader is the same for all of them)
         string64 variant;
         strconcat(sizeof(variant), variant, "(USE_PBR,MATERIAL_V2", materialV2->m_normal.size() ? ",N" : "",
-                  materialV2->m_surface.size() ? ",S" : "", ")");
-        strconcat(sizeof(vs), vs, "deffer_", _vspec, lmap ? "_lmh" : "", "_bump", variant);
+                  materialV2->m_surface.size() ? ",S" : "", materialClip ? ",C" : "", ")");
+        strconcat(sizeof(vs), vs, "deffer_", _vspec, lmap ? "_lmh" : "", "_bump(USE_PBR,MATERIAL_V2)");
         strconcat(sizeof(ps), ps, "deffer_", _pspec, lmap ? "_lmh" : "", _aref ? "_aref" : "", "_bump",
                   variant);
 
@@ -76,6 +80,8 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
             RImplementation.addShaderOption("IE_MATERIAL_NORMAL", "1");
         if (materialV2->m_surface.size())
             RImplementation.addShaderOption("IE_MATERIAL_SURFACE", "1");
+        if (materialClip)
+            RImplementation.addShaderOption("IE_MATERIAL_CLIP", "1");
         C.r_Pass(vs, ps, FALSE);
         RImplementation.clearAllShaderOptions();
 
@@ -308,6 +314,9 @@ void uber_shadow(CBlender_Compile& C, LPCSTR _vspec) {
     ref_texture _t;
     _t.create(fname);
     bool bump = _t.bump_exist();
+    // A version 2 material is drawn without tessellation (uber_deffer), so its shadow is too
+    if (infernis_pbr_rendering_enabled() && DEV->m_textures_description.GetMaterialV2(fname))
+        bump = false;
 
     // detect lmap
     bool lmap = true;

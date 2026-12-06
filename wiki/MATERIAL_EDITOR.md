@@ -64,7 +64,7 @@ The views of `r4_pbr_debug_view`: lit, base colour, normal, roughness, metallic,
 
 ## Reload shaders
 
-For work on the shaders themselves. The DX11 shader cache does not notice an edited source, and a shader that is in use is not compiled again. So the button stops the cache being read for the rest of the session, restarts the renderer and loads the level again; every shader is then compiled from its source. The editor comes back with the same texture, shape, preset, view and camera. What was not saved is dropped.
+For work on the shaders themselves. The DX11 shader cache does not notice an edited source, and a shader that is in use is not compiled again. So the button stops the cache being read for the rest of the session, restarts the renderer and loads the level again: the shaders of the renderer, of the level and of the models are then compiled from their sources. (A shader that something keeps over a level restart, as the game's UI does, stays as it was until the game is started again.) The editor comes back with the same texture, shape, preset, view and camera. What was not saved is dropped.
 
 ## Console commands
 
@@ -80,7 +80,7 @@ The windows and these commands do the same things; the autotest scenario `tests\
 | `me_save`, `me_revert` | write the sidecar; back to what it has |
 | `me_preset [<name or number>]` | a lighting preset; without one lists them |
 | `me_camera [<x> <y> <z> <yaw> <pitch>]` | the camera's pose (radians) |
-| `me_reload_shaders` | as the button |
+| `me_reload_shaders`, `me_screenshot` | as the buttons |
 | `r4_pbr_debug_view <view>` | the view |
 
 ## Limits of this version

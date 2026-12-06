@@ -37,12 +37,17 @@ std::string number(float value) {
     return result;
 }
 
+// A key's text; "" for a key that is absent or left empty ("version ="), for which the reader gives null
+LPCSTR text_of(const CInifile& ini, LPCSTR section, LPCSTR key) {
+    LPCSTR value = ini.section_exist(section) && ini.line_exist(section, key) ? ini.r_string(section, key) : nullptr;
+    return value ? value : "";
+}
+
 ETextureKind kind_of(const CInifile& ini) {
-    if (ini.section_exist(kMaterialSection) && ini.line_exist(kMaterialSection, "version") &&
-        2 == atoi(ini.r_string(kMaterialSection, "version")))
+    if (2 == atoi(text_of(ini, kMaterialSection, "version")))
         return tkMaterialV2;
     LPCSTR section = ini.section_exist("texture") ? "texture" : ini.section_exist("texture_material") ? "texture_material" : nullptr;
-    if (section && ini.line_exist(section, "material") && 0 == _strnicmp(ini.r_string(section, "material"), "pbr", 3))
+    if (section && 0 == _strnicmp(text_of(ini, section, "material"), "pbr", 3))
         return tkPbrLayout1;
     return tkLegacy;
 }
@@ -284,9 +289,10 @@ bool save_material(LPCSTR texture, const SMaterial& material, string_path& writt
     texture_path(game_file, texture, ".ltx");
     texture_path(texture_file, texture, ".dds");
 
-    // The file the game reads, or will read
+    // The file the game reads, or will read. A new one goes next to the texture; an existing loose one stays
+    // where it is, or a second sidecar in the texture's pack would hide it.
     if (!FS.addon_disk_file(game_file, written)) {
-        if (FS.addon_disk_file(texture_file, texture_disk)) {
+        if (!FS.exist(game_file) && FS.addon_disk_file(texture_file, texture_disk)) {
             xr_strcpy(written, texture_disk);
             if (LPSTR extension = strext(written))
                 *extension = 0;

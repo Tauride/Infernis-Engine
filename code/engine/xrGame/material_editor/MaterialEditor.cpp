@@ -71,6 +71,12 @@ shared_str texture_name(LPCSTR text) {
     return shared_str(begin);
 }
 
+// A key's text; the fallback for a key that is absent or left empty ("weather ="), for which the reader gives null
+LPCSTR read_text(CInifile& ini, LPCSTR section, LPCSTR key, LPCSTR fallback) {
+    LPCSTR value = ini.line_exist(section, key) ? ini.r_string(section, key) : nullptr;
+    return value && value[0] ? value : fallback;
+}
+
 // "13:30" as minutes of the day
 u32 read_time(LPCSTR text, u32 fallback) {
     int hours = 0, minutes = 0;
@@ -84,8 +90,8 @@ bool read_light(CInifile& ini, LPCSTR section, CMaterialEditor::SLight& light) {
         Msg("! material editor: %s has no light section [%s]", kSettingsFile, section);
         return false;
     }
-    LPCSTR type = READ_IF_EXISTS(&ini, r_string, section, "type", "point");
-    LPCSTR at = READ_IF_EXISTS(&ini, r_string, section, "at", "stage");
+    LPCSTR type = read_text(ini, section, "type", "point");
+    LPCSTR at = read_text(ini, section, "at", "stage");
     light.spot = 0 == stricmp(type, "spot");
     light.at_camera = 0 == stricmp(at, "camera");
     light.offset.set(0.f, 0.f, 0.f);
@@ -109,9 +115,9 @@ bool read_light(CInifile& ini, LPCSTR section, CMaterialEditor::SLight& light) {
 void read_preset(CInifile& ini, LPCSTR section, CMaterialEditor::SPreset& preset) {
     preset.id = section;
     // in quotes in the file: the reader drops the spaces of a bare value
-    preset.name = ini.line_exist(section, "name") ? ini.r_string_wb(section, "name") : shared_str(section);
-    preset.weather = READ_IF_EXISTS(&ini, r_string, section, "weather", "default_clear");
-    preset.minutes = read_time(READ_IF_EXISTS(&ini, r_string, section, "time", "12:00"), 12 * 60);
+    preset.name = read_text(ini, section, "name", nullptr) ? ini.r_string_wb(section, "name") : shared_str(section);
+    preset.weather = read_text(ini, section, "weather", "default_clear");
+    preset.minutes = read_time(read_text(ini, section, "time", "12:00"), 12 * 60);
     preset.wetness = clampr(READ_IF_EXISTS(&ini, r_float, section, "wetness", 0.f), 0.f, 1.f);
     preset.has_stage = !!ini.line_exist(section, "stage_position");
     if (preset.has_stage)
@@ -126,8 +132,7 @@ void read_preset(CInifile& ini, LPCSTR section, CMaterialEditor::SPreset& preset
     if (preset.has_stage && !valid_pose(preset.stage, 0.f, 0.f))
         preset.has_stage = false;
 
-    if (ini.line_exist(section, "lights")) {
-        LPCSTR list = ini.r_string(section, "lights");
+    if (LPCSTR list = read_text(ini, section, "lights", nullptr)) {
         string256 item;
         for (int i = 0, count = _GetItemCount(list); i < count; ++i) {
             _GetItem(list, i, item);
@@ -276,6 +281,7 @@ void command_preset(CMaterialEditor& editor, LPCSTR name, LPCSTR args) {
 }
 
 void command_reload_shaders(CMaterialEditor& editor, LPCSTR, LPCSTR) { editor.ReloadShaders(); }
+void command_screenshot(CMaterialEditor& editor, LPCSTR, LPCSTR) { editor.Screenshot(); }
 } // namespace
 
 CMaterialEditor* MaterialEditor() { return g_pGameLevel ? Level().MaterialEditor() : nullptr; }
@@ -283,8 +289,8 @@ CMaterialEditor* MaterialEditor() { return g_pGameLevel ? Level().MaterialEditor
 shared_str CMaterialEditor::StartLevel() {
     shared_str level = kDefaultLevel;
     if (CInifile* ini = open_settings()) {
-        if (ini->line_exist(kSection, "level"))
-            level = ini->r_string(kSection, "level");
+        if (ini->section_exist(kSection))
+            level = read_text(*ini, kSection, "level", kDefaultLevel);
         xr_delete(ini);
     }
     return level;
@@ -302,6 +308,7 @@ void CMaterialEditor::RegisterConsoleCommands() {
         CCC_Editor("me_revert", command_revert, "the material as the sidecar LTX has it"),
         CCC_Editor("me_preset", command_preset, "a lighting preset by name or number; without one lists them"),
         CCC_Editor("me_reload_shaders", command_reload_shaders, "compiles the shaders again from their sources"),
+        CCC_Editor("me_screenshot", command_screenshot, "the picture without the editor's windows, into the screenshots folder"),
     };
     for (CCC_Editor& command : commands)
         Console->AddCommand(&command);
@@ -310,8 +317,8 @@ void CMaterialEditor::RegisterConsoleCommands() {
 CMaterialEditor::CMaterialEditor()
     : m_focus_radius(1.f), m_fly_speed(5.f), m_started(false), m_start_yaw(kDefaultYaw), m_start_pitch(kDefaultPitch),
       m_has_stage(false), m_has_material(false), m_saved_has_material(false), m_textures_listed(false), m_preset(-1),
-      m_view(0), m_imgui_context(nullptr), m_drag_in_view(false), m_buttons_were_down(false), m_filter_changed(true),
-      m_pick_slot(0), m_log_seen(0) {
+      m_imgui_context(nullptr), m_drag_in_view(false), m_buttons_were_down(false), m_filter_changed(true),
+      m_pick_slot(0), m_log_seen(0), m_screenshot(0), m_kind(tkNoSidecar) {
     m_focus_centre.set(0.f, 0.f, 0.f);
     m_start_position = kDefaultPosition;
     m_stage.set(0.f, 0.f, 0.f);
@@ -345,12 +352,10 @@ void CMaterialEditor::LoadSettings() {
                 m_stage = ini->r_fvector3(kSection, "stage_position");
                 m_has_stage = valid_pose(m_stage, 0.f, 0.f);
             }
-            if (ini->line_exist(kSection, "texture"))
-                m_start_texture = texture_name(ini->r_string(kSection, "texture"));
+            m_start_texture = texture_name(read_text(*ini, kSection, "texture", ""));
         }
         // the presets, in the order of the list
-        if (ini->section_exist(kSection) && ini->line_exist(kSection, kPresetList)) {
-            LPCSTR list = ini->r_string(kSection, kPresetList);
+        if (LPCSTR list = ini->section_exist(kSection) ? read_text(*ini, kSection, kPresetList, nullptr) : nullptr) {
             string256 item;
             for (int i = 0, count = _GetItemCount(list); i < count; ++i) {
                 _GetItem(list, i, item);
@@ -437,6 +442,15 @@ void CMaterialEditor::OnFrame() {
         return;
     if (!m_started)
         Start();
+
+    // "Screenshot": the frame drawn after the request has no windows (Draw skips them); the next OnFrame finds
+    // it in the back buffer and takes the picture
+    if (m_screenshot == 2)
+        m_screenshot = 1;
+    else if (m_screenshot == 1) {
+        m_screenshot = 0;
+        ::Render->Screenshot();
+    }
 
     if (!m_deferred.empty()) {
         xr_vector<std::function<void(CMaterialEditor&)>> actions;
@@ -558,7 +572,8 @@ bool CMaterialEditor::SelectTexture(LPCSTR texture) {
         m_object.Show(shape, name.c_str(), nullptr);
     }
     SetFocus(m_object.Centre(), m_object.Radius());
-    Msg("* material editor: texture %s (%s)", name.c_str(), texture_kind_name(texture_kind(name.c_str())));
+    m_kind = texture_kind(name.c_str());
+    Msg("* material editor: texture %s (%s)", name.c_str(), texture_kind_name(m_kind));
     return true;
 }
 
@@ -578,7 +593,17 @@ void CMaterialEditor::SetMaterial(const SMaterial& material) {
     // What a compiled shader holds: the scalars and the tint are constants and need no new one
     const bool rebuild = material.normal != m_material.normal || material.surface != m_material.surface ||
                          material.alpha_test != m_material.alpha_test;
+    const bool had_surface = m_material.surface.size() != 0, has_surface = material.surface.size() != 0;
+    const bool scales_kept = fsimilar(material.roughness_scale, m_material.roughness_scale) &&
+                             fsimilar(material.metallic_scale, m_material.metallic_scale);
     m_material = material;
+    // With a surface texture the two scales multiply it; without one they are the roughness and the metallic.
+    // When the texture comes or goes they start from the default of their new meaning, unless the same
+    // change set them.
+    if (had_surface != has_surface && scales_kept) {
+        m_material.roughness_scale = has_surface ? 1.f : 0.6f;
+        m_material.metallic_scale = has_surface ? 1.f : 0.f;
+    }
     Apply(rebuild);
 }
 
@@ -602,6 +627,7 @@ bool CMaterialEditor::Save() {
     }
     m_saved = m_material;
     m_saved_has_material = true;
+    m_kind = tkMaterialV2;
     SetTextureKind(m_texture.c_str(), tkMaterialV2);
     Msg("* material editor: saved %s", written);
     return true;
@@ -613,6 +639,7 @@ void CMaterialEditor::Revert() {
     m_saved_has_material = load_material(m_texture.c_str(), m_saved);
     m_has_material = m_saved_has_material;
     m_material = m_saved;
+    m_kind = texture_kind(m_texture.c_str());
     Apply(true);
     Msg("* material editor: %s is as its file has it", m_texture.c_str());
 }
@@ -670,6 +697,7 @@ bool CMaterialEditor::ApplyPreset(u32 index) {
     if (index >= m_presets.size())
         return false;
     const SPreset& preset = m_presets[index];
+    const bool was_elsewhere = m_preset >= 0 && (m_presets[m_preset].has_stage || m_presets[m_preset].has_camera);
     m_preset = int(index);
 
     // The second day of the level's time, so that the time is never zero. No life simulator runs in the
@@ -685,6 +713,10 @@ bool CMaterialEditor::ApplyPreset(u32 index) {
     PlaceStage(preset.has_stage ? preset.stage : m_stage);
     if (preset.has_camera)
         m_camera.SetPose(preset.camera_position, preset.camera_yaw, preset.camera_pitch, kStageDistance);
+    else if (preset.has_stage)
+        FrameFocus();
+    else if (was_elsewhere) // back from a preset with its own place
+        m_camera.SetPose(m_start_position, m_start_yaw, m_start_pitch, kStageDistance);
 
     DropLights();
     m_lights = preset.lights;
@@ -754,10 +786,17 @@ bool CMaterialEditor::SetView(LPCSTR view) {
             string128 command;
             xr_sprintf(command, "r4_pbr_debug_view %s", kViews[i]);
             Console->Execute(command);
-            m_view = i;
             return true;
         }
     return false;
+}
+
+int CMaterialEditor::CurrentView() const {
+    LPCSTR view = Console->GetToken("r4_pbr_debug_view");
+    for (int i = 0; view && i < int(sizeof(kViews) / sizeof(kViews[0])); ++i)
+        if (0 == stricmp(kViews[i], view))
+            return i;
+    return 0;
 }
 
 void CMaterialEditor::ReloadShaders() {
@@ -772,11 +811,15 @@ void CMaterialEditor::ReloadShaders() {
     g_session.shape = m_object.Shape();
     g_session.model = m_object.Model();
     g_session.preset = (m_preset < 0 ? 0 : m_preset);
-    g_session.view = m_view;
+    g_session.view = CurrentView();
     g_session.camera_position = m_camera.Position();
     g_session.camera_yaw = m_camera.Yaw();
     g_session.camera_pitch = m_camera.Pitch();
     g_session.camera_distance = m_camera.Distance();
+
+    // Models wait in the renderer's pool between levels with their shaders: those go too
+    m_object.Clear();
+    ::Render->models_Clear(TRUE);
 
     ::Render->ShaderCacheBypass(true);
     Msg("* material editor: reloading the shaders from their sources");

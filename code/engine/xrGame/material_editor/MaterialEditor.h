@@ -94,8 +94,12 @@ public:
     bool ApplyPreset(u32 index);
     // A view of r4_pbr_debug_view by its name there ("lit", "roughness", ...)
     bool SetView(LPCSTR view);
+    // The view that is on, as a number in the order of r4_pbr_debug_view's values
+    int CurrentView() const;
     // Shaders are compiled again from their sources, which may have been edited
     void ReloadShaders();
+    // The picture without the editor's windows, into the screenshots folder: taken two frames later
+    void Screenshot() { m_screenshot = 2; }
 
 private:
     void LoadSettings();
@@ -148,7 +152,6 @@ private:
     xr_vector<SPreset> m_presets;
     int m_preset;
     xr_vector<SLight> m_lights; // of the current preset
-    int m_view;
 
     // windows
     void* m_imgui_context;
@@ -160,6 +163,9 @@ private:
     int m_pick_slot; // 0: a click in the texture list selects; 1, 2: it fills the normal or the surface slot
     string256 m_model_name;
     u32 m_log_seen;
+    xr_vector<std::string> m_log; // the game's log, copied as it grows
+    int m_screenshot;             // 2: asked for; 1: the frame without the windows is being drawn
+    material_editor::ETextureKind m_kind; // of the selected texture
     xr_vector<std::function<void(CMaterialEditor&)>> m_deferred;
 };
 

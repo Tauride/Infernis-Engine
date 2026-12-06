@@ -85,6 +85,8 @@ void CMaterialEditor::Draw(void* imgui_context) {
     ImGui::SetCurrentContext((ImGuiContext*)imgui_context);
     if (!m_started)
         return; // the level is still loading
+    if (m_screenshot)
+        return; // this frame is the picture
 
     DrawToolbar();
 
@@ -125,7 +127,7 @@ void CMaterialEditor::DrawToolbar() {
         Defer([](CMaterialEditor& editor) { editor.ReloadShaders(); });
     tooltip("Compiles the shaders again from their sources (edited shaders)");
     if (ImGui::Button("Screenshot"))
-        Defer([](CMaterialEditor&) { ::Render->Screenshot(); });
+        Screenshot();
     tooltip("The picture without the windows, into the screenshots folder");
 
     ImGui::Separator();
@@ -194,9 +196,10 @@ void CMaterialEditor::DrawPreviewPanel() {
 
         ImGui::SeparatorText("View");
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo("##view", kViewLabels[m_view])) {
+        const int view = CurrentView();
+        if (ImGui::BeginCombo("##view", kViewLabels[view])) {
             for (int i = 0; i < int(sizeof(kViewNames) / sizeof(kViewNames[0])); ++i)
-                if (ImGui::Selectable(kViewLabels[i], i == m_view))
+                if (ImGui::Selectable(kViewLabels[i], i == view))
                     Defer([i](CMaterialEditor& editor) { editor.SetView(kViewNames[i]); });
             ImGui::EndCombo();
         }
@@ -222,7 +225,7 @@ void CMaterialEditor::DrawDetailsPanel() {
             ImGui::TextWrapped("Pick a base texture in the Textures window.");
         } else if (!m_has_material) {
             ImGui::TextWrapped("%s", m_texture.c_str());
-            ImGui::TextDisabled("%s", texture_kind_name(texture_kind(m_texture.c_str())));
+            ImGui::TextDisabled("%s", texture_kind_name(m_kind));
             ImGui::Spacing();
             ImGui::TextWrapped("This texture has no version 2 material.");
             if (ImGui::Button("Create material"))
@@ -363,9 +366,6 @@ void CMaterialEditor::DrawTexturesPanel() {
                                     return;
                                 SMaterial material = editor.Material();
                                 (slot == 1 ? material.normal : material.surface) = name;
-                                // a surface texture is multiplied by the scalars: what was the value is now a scale
-                                if (slot == 2 && !editor.Material().surface.size())
-                                    material.roughness_scale = material.metallic_scale = 1.f;
                                 editor.SetMaterial(material);
                             });
                         else
@@ -382,27 +382,26 @@ void CMaterialEditor::DrawTexturesPanel() {
 }
 
 void CMaterialEditor::DrawLogPanel() {
+    // copied under the log's lock: other threads write the log
+    const u32 before = u32(m_log.size());
+    m_log_seen = LogLines(m_log_seen, m_log);
     if (ImGui::Begin(kWindowLog)) {
-        if (LogFile) {
-            const u32 count = u32(LogFile->size());
-            ImGuiListClipper clipper;
-            clipper.Begin(int(count));
-            while (clipper.Step())
-                for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
-                    const std::string& line = (*LogFile)[row];
-                    const char mark = line.empty() ? ' ' : line[0];
-                    if (mark == '!')
-                        ImGui::TextColored(ImVec4(1.f, 0.45f, 0.4f, 1.f), "%s", line.c_str());
-                    else if (mark == '~')
-                        ImGui::TextColored(ImVec4(1.f, 0.85f, 0.3f, 1.f), "%s", line.c_str());
-                    else
-                        ImGui::TextUnformatted(line.c_str());
-                }
-            // stays at the end while it is there
-            if (count != m_log_seen && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - ImGui::GetFontSize() * 2.f)
-                ImGui::SetScrollHereY(1.f);
-            m_log_seen = count;
-        }
+        ImGuiListClipper clipper;
+        clipper.Begin(int(m_log.size()));
+        while (clipper.Step())
+            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+                const std::string& line = m_log[row];
+                const char mark = line.empty() ? ' ' : line[0];
+                if (mark == '!')
+                    ImGui::TextColored(ImVec4(1.f, 0.45f, 0.4f, 1.f), "%s", line.c_str());
+                else if (mark == '~')
+                    ImGui::TextColored(ImVec4(1.f, 0.85f, 0.3f, 1.f), "%s", line.c_str());
+                else
+                    ImGui::TextUnformatted(line.c_str());
+            }
+        // stays at the end while it is there
+        if (before != m_log.size() && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - ImGui::GetFontSize() * 2.f)
+            ImGui::SetScrollHereY(1.f);
     }
     ImGui::End();
 }

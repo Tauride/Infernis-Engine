@@ -171,6 +171,15 @@ void Log(const char* msg, const Fmatrix& dop) {
 
 void LogWinErr(const char* msg, long err_code) { Msg("%s: %s", msg, Debug.error2string(err_code)); }
 
+u32 LogLines(u32 from, xr_vector<std::string>& lines) {
+    std::lock_guard<decltype(logCS)> lock(logCS);
+    if (!LogFile)
+        return 0;
+    for (size_t i = from; i < LogFile->size(); ++i)
+        lines.push_back((*LogFile)[i]);
+    return u32(LogFile->size());
+}
+
 LogCallback SetLogCB(LogCallback cb) {
     std::lock_guard<decltype(logCS)> lock(logCS);
     LogCallback result = LogCB;

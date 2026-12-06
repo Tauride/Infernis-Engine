@@ -45,7 +45,7 @@
 [item-use effects (Ukrainian)](ITEM_USE_EFFECTS_UA.md) for configuration details.
 
 — Added a metallic/roughness PBR material pipeline for the DX11 renderer. See
-[PBR material authoring](PBR_MATERIALS.md) for texture packing and setup.
+[PBR material authoring](PBR_MATERIALS.md) for texture packing and setup. The [material editor](MATERIAL_EDITOR.md) (`xrEngine.exe -material_editor`) shows and edits version 2 materials in the game's own renderer.
 
 ### Addon packs
 

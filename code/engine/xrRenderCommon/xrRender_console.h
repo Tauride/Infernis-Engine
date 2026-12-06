@@ -17,6 +17,9 @@ extern ECORE_API xr_token qsun_quality_token[];
 
 extern ECORE_API u32 ps_r3_msaa; //	=	0;
 extern ECORE_API u32 ps_r4_aa_mode; // 0: MSAA (r3_msaa), 1: SMAA
+// r4_pbr_debug_view: 0 lit, 1 base colour, 2 normal, 3 roughness, 4 metallic, 5 AO, 6 diffuse only, 7 specular only,
+// 8 material kind
+extern ECORE_API u32 ps_r4_pbr_debug_view;
 extern ECORE_API xr_token qmsaa_token[];
 
 extern ECORE_API u32 ps_r3_msaa_atest; //=	0;

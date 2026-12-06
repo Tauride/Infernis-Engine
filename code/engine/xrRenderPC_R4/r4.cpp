@@ -95,6 +95,15 @@ static class cl_ie_pbr_hud_projection_params : public R_constant_setup {
     }
 } binder_ie_pbr_hud_projection_params;
 
+// r4_pbr_debug_view for the PBR shaders: x = the view, y and z = the weights of the diffuse and
+// the specular lobe (1 and 1 unless the view leaves one lobe)
+static class cl_ie_pbr_debug_view : public R_constant_setup {
+    virtual void setup(R_constant* C) {
+        RCache.set_c(C, (float)ps_r4_pbr_debug_view, ps_r4_pbr_debug_view == 7 ? 0.0f : 1.0f,
+                     ps_r4_pbr_debug_view == 6 ? 0.0f : 1.0f, 0.0f);
+    }
+} binder_ie_pbr_debug_view;
+
 static class cl_scope_lens_state : public R_constant_setup {
     virtual void setup(R_constant* C) {
         const float active = Device.scopeLensActive && !Device.scopeLensPass ? 1.f : 0.f;
@@ -453,6 +462,8 @@ void CRender::create() {
         "pos_decompression_params2", &binder_pos_decompress_params2);
     dxRenderDeviceRender::Instance().Resources->RegisterConstantSetup(
         "ie_pbr_hud_projection_params", &binder_ie_pbr_hud_projection_params);
+    dxRenderDeviceRender::Instance().Resources->RegisterConstantSetup(
+        "ie_pbr_debug_view", &binder_ie_pbr_debug_view);
     dxRenderDeviceRender::Instance().Resources->RegisterConstantSetup(
         "scope_lens_state", &binder_scope_lens_state);
     dxRenderDeviceRender::Instance().Resources->RegisterConstantSetup(

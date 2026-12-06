@@ -42,27 +42,6 @@ float4 main( p_volume I ) : SV_Target
 
  gbuffer_data gbd = gbuffer_load_data( GLD_P(gbufferTC, pos2d, ISAMPLE) );
 
-#if IE_PBR_STAGE246_LOCAL_HUD_PROJECTION == 1
- if (ie_pbr_stage246_hud_weight(gbd) > 0.5f)
- {
-     return blendp(float4(0.0f, 0.35f, 0.0f, 0.0f), I.tc);
- }
-#elif IE_PBR_STAGE246_LOCAL_HUD_PROJECTION == 2
- // Correct the position before both the GGX evaluation and m_shadow lookup.
- ie_pbr_stage246_correct_local_position(gbd);
-#endif
-
-#if IE_PBR_LOCAL_ROUTE_MODE == 1
- // Cyan means this spotlight/point-light pixel reached the PBR branch.
- if (gbd.pbr > 0.5f)
- {
-     return blendp(float4(0.0f, 0.30f, 0.30f, 0.0f), I.tc);
- }
-
- // Orange means the same local-light pixel was classified as legacy.
- return blendp(float4(0.35f, 0.10f, 0.0f, 0.0f), I.tc);
-#endif
-
 #ifdef GBUFFER_OPTIMIZATION
  // Emulate virtual offset
  gbd.P += gbd.N*0.015f;
@@ -126,43 +105,12 @@ else
  lightmap = s_lmap.Sample( smp_rtlinear, PS.xy / PS.w ); //
  #endif
 
-#if IE_PBR_STAGE247_LOCAL_SPLIT_MODE == 1
- if (ie_pbr_stage246_hud_weight(gbd) > 0.5f)
- {
-     float3 rawPbr =
-         ie_pbr_prepare_dynamic_radiance(Ldynamic_color.rgb) *
-         light.rgb;
-     float rawSignal =
-         saturate(ie_pbr_stage247_luminance(rawPbr) * 8.0f);
-     float visibilitySignal =
-         saturate(
-             s *
-             ie_pbr_stage247_luminance(lightmap.rgb)
-         );
-
-     // Red = raw local GGX before visibility.
-     // Green = shadow/projected-light visibility.
-     // Yellow = both are present; black = neither is present.
-     return blendp(
-         float4(rawSignal, visibilitySignal, 0.0f, 0.0f),
-         I.tc
-     );
- }
-#endif
-
  // Infernis PBR Stage 2.6: radiance and all local-light
  // modulation are converted only for PBR pixels.
  if (gbd.pbr > 0.5f)
  {
      float3 pbrVisibility =
          ie_pbr_prepare_light_factor(s * lightmap.rgb);
-
-#if IE_PBR_STAGE247_LOCAL_SPLIT_MODE == 2
-     if (ie_pbr_stage246_hud_weight(gbd) > 0.5f)
-     {
-         pbrVisibility = float3(1.0f, 1.0f, 1.0f);
-     }
-#endif
 
      float3 pbrTransport =
          ie_pbr_prepare_dynamic_radiance(Ldynamic_color.rgb) *

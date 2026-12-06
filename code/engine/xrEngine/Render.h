@@ -308,6 +308,26 @@ public:
     // The renderer draws the wet ground of the level's wet mask (level.wetmask).
     virtual bool WetMaskEnabled() const { return false; }
 
+    // The material editor: gives a base texture a version 2 material (wiki/PBR_MATERIALS.md) as the sidecar's
+    // [material] section would, or takes it away (null). The scalars and the tint are seen from the next frame;
+    // the textures and the alpha mode are a shader permutation, which a visual gets when it is created.
+    // False: this renderer has no version 2 materials.
+    struct MaterialEditorDesc {
+        LPCSTR normal;  // "" = a flat normal
+        LPCSTR surface; // "" = no surface texture
+        bool alpha_test;
+        Fvector tint;
+        float normal_strength;
+        float roughness_scale;
+        float metallic_scale;
+        float specular;
+        float ao_strength;
+    };
+    virtual bool MaterialEditorSet(LPCSTR texture, const MaterialEditorDesc* desc) { return false; }
+    // The material editor's "Reload shaders": from now on shaders are compiled from their sources, the
+    // compiled ones on the disk are not read (they do not notice an edited source).
+    virtual void ShaderCacheBypass(bool bypass) {}
+
     // Render mode
     virtual void rmNear() = 0;
     virtual void rmFar() = 0;

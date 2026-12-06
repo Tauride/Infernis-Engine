@@ -23,6 +23,7 @@ powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\n
 | `menu.cfg` | the engine starts, renders the main menu, shuts down | ~8 s |
 | `new_game.cfg` | a new game starts, the first level comes up, screenshot, 20 s idle perf | ~35 s |
 | `no_actor.cfg` | the material editor's level: `-material_editor` starts a level with no actor, the editor's camera draws it, exit code 0; run with `-Renderer r4 -ExtraArgs "-material_editor"` | ~15 s |
+| `material_editor.cfg` | the material editor through its console commands: select, presets, views, a scalar, save and revert, create, shapes; run with `run_pbr_reference.ps1 -Scenario material_editor.cfg -ExtraArgs "-material_editor"` | ~45 s |
 | `ui_options.cfg` | the UI steps on the menus: options opened with the mouse, dropdown, tab, cancel, Escape | ~6 s |
 | `ui_options_ingame.cfg` | the options opened from a running game keep the file index (the sound tab rescans the sound folder): sound files are still found, a crow loads its sounds | ~21 s |
 | `ui_options_aa.cfg` | the anti-aliasing type list (`r4_aa_mode`: MSAA / SMAA) in the advanced video options: SMAA sets the MSAA list to "off" and locks it; run with `-Renderer r4` | ~7 s |

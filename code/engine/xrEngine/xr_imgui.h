@@ -18,4 +18,14 @@ namespace xr_imgui
 	void	OnDeviceResetBegin	();		// before HW.Reset
 	void	OnDeviceResetEnd	();		// after HW.Reset
 	void	Render				();		// between BeginScene and EndScene
+
+	// The window's messages, for the windows that take input (the material editor). True: the message is
+	// ImGui's and the game must not handle it.
+	bool	OnWindowMessage		(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result);
+
+	// The game DLL draws its ImGui windows (the material editor) through this: called every frame after
+	// NewFrame with the engine's context (an ImGuiContext*; the DLL has its own copy of the ImGui code and
+	// must be pointed at it). Null takes it away.
+	typedef void (*GameDraw)(void* imgui_context);
+	ENGINE_API void	SetGameDraw	(GameDraw draw);
 };

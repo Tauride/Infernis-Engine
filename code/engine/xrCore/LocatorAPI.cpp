@@ -676,6 +676,31 @@ void CLocatorAPI::ScanAddonDirectory(const xr_string& disk_path, const xr_string
     }
 }
 
+bool CLocatorAPI::addon_disk_file(LPCSTR game_file, string_path& disk_file) const {
+    string_path name;
+    xr_strcpy(name, game_file);
+    xr_strlwr(name);
+    const auto addon = m_addon_files.find(name);
+    if (addon == m_addon_files.end())
+        return false;
+    xr_strcpy(disk_file, addon->second.c_str());
+    return true;
+}
+
+void CLocatorAPI::register_written_file(LPCSTR game_file, LPCSTR disk_file) {
+    string_path name, disk;
+    xr_strcpy(name, game_file);
+    xr_strlwr(name);
+    xr_strcpy(disk, disk_file);
+    xr_strlwr(disk);
+    struct _stat64 st;
+    if (0 != _stat64(disk, &st))
+        return;
+    if (0 != xr_strcmp(name, disk))
+        m_addon_files[name] = disk;
+    Register(name, 0xFFFFFFFF, 0, 0, u32(st.st_size), u32(st.st_size), u32(st.st_mtime));
+}
+
 void CLocatorAPI::ScanAddons() {
     if (!path_exist("$game_data$"))
         return;

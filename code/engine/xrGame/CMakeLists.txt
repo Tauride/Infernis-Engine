@@ -2754,8 +2754,13 @@ set(AI_ASCRIPT_SCRIPTCLASSES_UI_UIWINDOWS_DRAGDROP ui/UICellCustomItems.h
 
 set(CORE_CLIENT_MATERIAL_EDITOR material_editor/EditorCamera.h
                                 material_editor/EditorCamera.cpp
+                                material_editor/MaterialData.h
+                                material_editor/MaterialData.cpp
                                 material_editor/MaterialEditor.h
-                                material_editor/MaterialEditor.cpp)
+                                material_editor/MaterialEditor.cpp
+                                material_editor/MaterialEditorUI.cpp
+                                material_editor/PreviewObject.h
+                                material_editor/PreviewObject.cpp)
 
 set(CORE_CLIENT_LEVEL Level.h
                       Level.cpp
@@ -4899,4 +4904,5 @@ add_library(xrGame SHARED ${CORE_CLIENT_OBJECTS_BASE_ENTITYALIVE}
                           ${CORE_SERVER_SERVERENTITIES_OBJECTS}
                           ${CORE_SERVER_SERVERENTITIES_OBJECTS_ALIFE_SMARTCOVER})
 target_include_directories(xrGame PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../xrServerEntities ../../3rd-party/luajit/include)
-target_link_libraries(xrGame shell32 Shlwapi xrEngine luabind cs xrXMLParser xrPhysics)
+# imgui: the material editor's windows (its own copy of the code, drawn into the engine's context)
+target_link_libraries(xrGame shell32 Shlwapi xrEngine luabind cs xrXMLParser xrPhysics imgui)

@@ -278,6 +278,40 @@ void CTextureDescrMngr::LoadMaterial(const CInifile& ini, LPCSTR texture_name,
     }
 }
 
+void CTextureDescrMngr::SetMaterialV2(LPCSTR texture_name, LPCSTR normal, LPCSTR surface, bool alpha_test,
+                                      const Fvector4& tint, const Fvector4& scales) {
+    auto texture = [](LPCSTR value) {
+        string_path name = "";
+        if (value && value[0]) {
+            xr_strcpy(name, value);
+            fix_texture_description_name(name);
+            strlwr(name);
+        }
+        return shared_str(name);
+    };
+    material_desc desc;
+    desc.m_normal = texture(normal);
+    desc.m_surface = texture(surface);
+    desc.m_alpha_test = alpha_test;
+
+    material_constants& constants = m_material_constants[texture_name];
+    if (!constants.tint) {
+        constants.tint = xr_new<cl_material_vector>();
+        constants.scales = xr_new<cl_material_vector>();
+    }
+    // the ranges LoadMaterial keeps the sidecar's values in
+    constants.tint->value.set(std::max(tint.x, 0.f), std::max(tint.y, 0.f), std::max(tint.z, 0.f),
+                              clampr(tint.w, 0.f, 8.f));
+    constants.scales->value.set(clampr(scales.x, 0.f, 4.f), clampr(scales.y, 0.f, 4.f), clampr(scales.z, 0.f, 1.f),
+                                clampr(scales.w, 0.f, 1.f));
+    desc.m_tint = constants.tint;
+    desc.m_scales = constants.scales;
+    m_materials[texture_name] = desc;
+}
+
+// The constants stay: passes compiled with the material hold their pointers
+void CTextureDescrMngr::RemoveMaterialV2(LPCSTR texture_name) { m_materials.erase(texture_name); }
+
 void CTextureDescrMngr::ApplyTextureParams(const map_TP& texture_params) {
     m_texture_details.clear();
 

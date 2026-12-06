@@ -81,6 +81,12 @@ public:
     BOOL GetDetailTexture(const shared_str& tex_name, LPCSTR& res, R_constant_setup*& CS) const;
     // nullptr = the texture has no version 2 material
     [[nodiscard]] const material_desc* GetMaterialV2(const shared_str& tex_name) const;
+
+    // The material editor: a version 2 material from values, as LoadMaterial makes one from a sidecar.
+    // tint = base colour tint and normal strength; scales = roughness, metallic, specular, AO strength.
+    void SetMaterialV2(LPCSTR texture_name, LPCSTR normal, LPCSTR surface, bool alpha_test, const Fvector4& tint,
+                       const Fvector4& scales);
+    void RemoveMaterialV2(LPCSTR texture_name);
 };
 
 #endif // _TextureDescrManager_included_

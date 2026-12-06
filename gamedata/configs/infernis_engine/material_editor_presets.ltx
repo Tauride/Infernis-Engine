@@ -12,3 +12,104 @@ camera_pitch    = -0.25
 camera_fov      = 55
 ; fly speed in metres a second (four times that with Shift)
 fly_speed       = 5
+; where the preview object stands (its centre). Without the line: three metres in front of the camera's start
+; place, a metre over the ground there
+;stage_position = 256.24, 20.7, 547.9
+; the base texture selected at the start (without the line: none)
+;texture        = prop\prop_barrel1
+
+; the lighting presets, in the order the editor lists them; the first is the one it starts with
+presets         = clear_noon, sunset, overcast, rain_wet, moonlit_night, night_torch, campfire, torch_only, anomaly_glow
+
+; The lighting presets. Each is a section:
+;   name           what the list in the editor shows, in quotes
+;   weather        a weather cycle of the game (configs\environment\weathers\<name>.ltx)
+;   time           the hour of the day, hh:mm. The time stands still in the editor
+;   wetness        how wet the surfaces are, 0..1
+;   lights         sections of extra lights, comma separated (below)
+;   stage_position, camera_position, camera_yaw, camera_pitch
+;                  another place for the preview object and the camera than [editor] gives (an interior, say)
+; "Interior daylight" of the design is not here: it needs a room with windows, which the preview level will have.
+[clear_noon]
+name    = "Clear noon"
+weather = default_clear
+time    = 12:00
+
+[sunset]
+name    = "Sunset"
+weather = default_clear
+time    = 20:30
+
+[overcast]
+name    = "Overcast"
+weather = default_cloudy
+time    = 13:00
+
+[rain_wet]
+name    = "Rain, wet"
+weather = default_rain
+time    = 14:00
+wetness = 1
+
+[moonlit_night]
+name    = "Moonlit night"
+weather = default_clear
+time    = 01:00
+
+[night_torch]
+name    = "Night with torch"
+weather = default_cloudy
+time    = 01:00
+lights  = light_torch
+
+[campfire]
+name    = "Campfire"
+weather = default_cloudy
+time    = 23:30
+lights  = light_campfire
+
+[torch_only]
+name    = "Torch only"
+weather = indoor
+time    = 01:00
+lights  = light_torch
+
+[anomaly_glow]
+name    = "Anomaly glow"
+weather = default_cloudy
+time    = 02:00
+lights  = light_anomaly
+
+; An extra light:
+;   type      point or spot
+;   at        stage: stands by the preview object, offset in metres from its centre along the level's axes
+;             camera: moves with the camera, offset to its right, up and forward; a spot looks where it looks
+;   direction of a spot at the stage
+;   color     red, green, blue (may be over 1)
+;   range     metres
+;   cone      of a spot, degrees
+;   shadow    on or off
+[light_torch]
+type   = spot
+at     = camera
+offset = 0.25, -0.2, 0
+color  = 1.0, 0.95, 0.85
+range  = 25
+cone   = 55
+shadow = on
+
+[light_campfire]
+type   = point
+at     = stage
+offset = 1.4, -0.7, -0.6
+color  = 1.6, 0.8, 0.3
+range  = 6
+shadow = on
+
+[light_anomaly]
+type   = point
+at     = stage
+offset = -1.2, 0.3, 0.8
+color  = 0.4, 1.0, 1.4
+range  = 5
+shadow = on

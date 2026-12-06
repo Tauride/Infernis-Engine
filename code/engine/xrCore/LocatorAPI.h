@@ -175,6 +175,13 @@ public:
     bool load_all_unloaded_archives();
     void unload_archive(archive& A);
 
+    // Addon packs. The disk file behind a full gamedata path that a pack provides; false when no pack has it
+    // (the file is then where its path says).
+    bool addon_disk_file(LPCSTR game_file, string_path& disk_file) const;
+    // A file a tool has just written at disk_file: indexes it under its full gamedata path. disk_file differs
+    // from game_file when the file went into an addon pack's folder.
+    void register_written_file(LPCSTR game_file, LPCSTR disk_file);
+
     void rescan_path(LPCSTR full_path, BOOL bRecurse);
     // For the editors: true when the file is known, or exists on disk at that full path, in which case it is
     // registered so that r_open finds it (a file picked outside the mounted folders). IX-Ray has the same call.

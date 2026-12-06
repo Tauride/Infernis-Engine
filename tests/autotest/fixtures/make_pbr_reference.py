@@ -13,6 +13,7 @@ import struct
 import sys
 
 BARREL = r"meshes\dynamics\balon\bochka_close_1.ogf"
+MARKER = "pbr_reference_pack.txt"  # run_pbr_reference.ps1 removes a leftover pack only if it has this file
 SIZE = 16  # the textures are one colour each
 
 # (name, metallic, roughness, base colour as an sRGB byte)
@@ -68,6 +69,7 @@ def write(path, data):
 def main(game, pack):
     with open(os.path.join(game, "gamedata", BARREL), "rb") as f:
         barrel = f.read()
+    write(os.path.join(pack, MARKER), "Made by tests/autotest/fixtures/make_pbr_reference.py for one test run.\n")
     sections = []
     for name, metallic, roughness, tone in MATERIALS:
         texture = "pbr_ref\\" + name

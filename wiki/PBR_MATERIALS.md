@@ -44,7 +44,7 @@ Normal Z is reconstructed in the shader. Albedo is color data; normal, height, m
 
 ## Debug views
 
-The console variable `r4_pbr_debug_view` switches what the DX10/DX11 renderers show while PBR rendering is enabled (`[shader_extensions] enable_pbr_rendering`). It works at run time: no shader edit and no `shaders_cache` cleanup. It is not saved to `user.ltx`, so the next start shows the game's picture again.
+The console variable `r4_pbr_debug_view` switches what the DX10/DX11 renderers show while PBR rendering is enabled (`[shader_extensions] enable_pbr_rendering`). Switching the view works at run time: no shader edit and no `shaders_cache` cleanup. It is not saved to `user.ltx`, so the next start shows the game's picture again.
 
 | Value | Picture |
 | --- | --- |
@@ -56,7 +56,8 @@ The console variable `r4_pbr_debug_view` switches what the DX10/DX11 renderers s
 | `ao` | hemisphere light multiplied by the material AO, gray |
 | `diffuse` | lit, PBR materials with their diffuse lobe only |
 | `specular` | lit, PBR materials with their specular lobe only |
+| `material` | green where the material is PBR, magenta where it is legacy |
 
-The five G-buffer views cover every pixel, legacy materials included (those have metallic `0` and a roughness derived from their gloss); fog is not applied and the sky stays. `diffuse` and `specular` change PBR materials only: sun, local lights and ambient lighting keep one lobe, legacy materials stay as they are. The picture still goes through tone mapping and bloom, so the views show relations, not exact values.
+`base_color`, `normal`, `roughness`, `metallic`, `ao` and `material` are the G-buffer views. They cover every pixel, legacy materials included (those have metallic `0` and a roughness derived from their gloss); fog is not applied and the sky stays. `diffuse` and `specular` change PBR materials only: sun, local lights and ambient lighting keep one lobe, legacy materials stay as they are. The G-buffer views are written without tone mapping, but bloom and the later image passes still apply to them; `diffuse` and `specular` are tone mapped like the game's picture. Read the views as relations, not as exact values.
 
 The autotest scenario `tests/autotest/pbr_reference.cfg` (run with `tests\autotest\run_pbr_reference.ps1`) takes a picture of twelve reference materials in each view.

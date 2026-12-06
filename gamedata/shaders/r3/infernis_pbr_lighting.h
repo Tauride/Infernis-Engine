@@ -61,8 +61,9 @@ uniform float4 ie_pbr_hud_projection_params;
 #endif
 
 // The console variable r4_pbr_debug_view. x = the view: 0 lit, 1 base colour,
-// 2 normal, 3 roughness, 4 metallic, 5 AO (all five in combine_1.ps),
-// 6 diffuse lobe only, 7 specular lobe only. y and z = the weights of the
+// 2 normal, 3 roughness, 4 metallic, 5 AO (those five in combine_1.ps),
+// 6 diffuse lobe only, 7 specular lobe only, 8 material kind (combine_1.ps).
+// y and z = the weights of the
 // diffuse and the specular lobe: 1 and 1 unless the view leaves one of them,
 // so the lit picture is the same as without them. Shaders built with PBR
 // rendering off do not have it and stay as they were.
@@ -495,35 +496,6 @@ void ie_pbr_direct_brdf_lobes(
         conductorEnergyStrength *
         IE_PBR_INV_PI *
         NdotL;
-}
-
-float3 ie_pbr_direct_brdf(
-    float3 albedo,
-    float metallic,
-    float roughness,
-    float3 N,
-    float3 V,
-    float3 L,
-    float directSpecularLimit
-)
-{
-    float3 diffuseLobe;
-    float3 specularLobe;
-
-    ie_pbr_direct_brdf_lobes(
-        albedo,
-        metallic,
-        roughness,
-        N,
-        V,
-        L,
-        directSpecularLimit,
-        0.0f,
-        diffuseLobe,
-        specularLobe
-    );
-
-    return diffuseLobe + specularLobe;
 }
 
 #endif

@@ -4,6 +4,9 @@
     (fixtures\make_pbr_reference.py, needs Python 3) as the hidden pack addons\90_pbr_reference of the game folder,
     shows it for the run and removes it afterwards. The pack also turns PBR rendering on, for this run only.
     (The file system lists files when the game starts, so the scenario cannot make the pack itself.)
+    The DX11 shader cache of the game folder is put aside for the run and put back afterwards: the cache does not
+    notice edited shader sources, and a run on stale shaders would still pass. So every run compiles its shaders.
+    A run that was killed leaves the pack and the cache put aside; the next run cleans both up.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File tests\autotest\run_pbr_reference.ps1
 #>
@@ -18,9 +21,23 @@ $scenarioPath = if ([IO.Path]::IsPathRooted($Scenario)) { $Scenario } else { Joi
 if (-not (Test-Path $scenarioPath)) { throw "No scenario: $scenarioPath" }
 $name = '90_pbr_reference'
 $pack = Join-Path $GameDir "addons\$name"
-if (Test-Path $pack) { throw "$pack exists already: not mine to replace" }
+$cache = Join-Path $GameDir 'userdata\shaders_cache\r4'
+$cacheAside = Join-Path $GameDir 'userdata\shaders_cache\r4_aside_pbr_reference'
 if (Get-Process xrEngine -ErrorAction SilentlyContinue) { throw 'xrEngine.exe is already running. Close it first.' }
+if (Test-Path -LiteralPath $pack) {
+    # what a killed run left; anything else with this name is not mine to replace
+    if (-not (Test-Path -LiteralPath (Join-Path $pack 'pbr_reference_pack.txt'))) { throw "$pack exists already: not mine to replace" }
+    Remove-Item -LiteralPath $pack -Recurse -Force
+}
+function Restore-ShaderCache {
+    if (-not (Test-Path -LiteralPath $cacheAside)) { return }
+    if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force }
+    Rename-Item -LiteralPath $cacheAside -NewName 'r4'
+}
+Restore-ShaderCache
+$code = 1
 try {
+    if (Test-Path -LiteralPath $cache) { Rename-Item -LiteralPath $cache -NewName (Split-Path $cacheAside -Leaf) }
     & $Python (Join-Path $PSScriptRoot 'fixtures\make_pbr_reference.py') $GameDir $pack
     if ($LASTEXITCODE -ne 0) { throw "make_pbr_reference.py failed ($LASTEXITCODE)" }
     $item = Get-Item $pack
@@ -28,6 +45,7 @@ try {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run.ps1') $scenarioPath -GameDir $GameDir -Renderer r4 -Pack $name
     $code = $LASTEXITCODE
 } finally {
-    if (Test-Path $pack) { Remove-Item $pack -Recurse -Force }
+    if (Test-Path -LiteralPath $pack) { Remove-Item -LiteralPath $pack -Recurse -Force }
+    Restore-ShaderCache
 }
 exit $code

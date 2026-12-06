@@ -65,10 +65,25 @@ static const int IE_PBR_SSLR_BINARY_STEPS = 5;
 static const float IE_PBR_SSLR_MAX_DISTANCE = 2.0f;
 static const float IE_PBR_SSLR_THICKNESS = 0.08f;
 
-// r4_pbr_debug_view base_color .. ao: what the G-buffer holds for the pixel,
-// PBR material or not.
+// r4_pbr_debug_view base_color .. ao and material: what the G-buffer holds
+// for the pixel, PBR material or not.
+bool ie_pbr_debug_is_gbuffer_view(float view)
+{
+    return (view > 0.5f && view < 5.5f) || view > 7.5f;
+}
+
 float3 ie_pbr_debug_gbuffer_color(gbuffer_data gbd, float view)
 {
+    if (view > 7.5f)
+    {
+        // Green = the PBR marker of the material survived the G-buffer
+        // packing; magenta = a legacy material.
+        return
+            gbd.pbr > 0.5f ?
+            float3(0.0f, 1.0f, 0.0f) :
+            float3(1.0f, 0.0f, 1.0f);
+    }
+
     if (view < 1.5f)
     {
         // The base colour as the deferred material pass stored it.
@@ -600,7 +615,7 @@ float3 ie_pbr_ambient_ibl(
 
 #if IE_PBR_RENDERING_ENABLED != 0
     // r4_pbr_debug_view diffuse / specular: one half of that blend
-    if (ie_pbr_debug_view.x > 6.5f)
+    if (ie_pbr_debug_view.x > 6.5f && ie_pbr_debug_view.x < 7.5f)
     {
         ambient = specularIrradiance * environmentFresnel;
     }
@@ -909,7 +924,7 @@ else
 
 #if IE_PBR_RENDERING_ENABLED != 0
  // r4_pbr_debug_view: the G-buffer views replace the lit, fogged colour (the sky is drawn elsewhere)
- if (ie_pbr_debug_view.x > 0.5f && ie_pbr_debug_view.x < 5.5f)
+ if (ie_pbr_debug_is_gbuffer_view(ie_pbr_debug_view.x))
  {
      o.low = float4(ie_pbr_debug_gbuffer_color(gbd, ie_pbr_debug_view.x), 0.0f);
      o.high = float4(0.0f, 0.0f, 0.0f, 0.0f);

@@ -52,7 +52,7 @@ void CRenderTarget::phase_smaa() {
     u_setrt(rt_smaa_frame, nullptr, nullptr, HW.pBaseZB);
     RCache.set_Shader(s_smaa_blend);
     RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
-    HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), rt_smaa_frame->pTexture->surface_get());
+    HW.pContext->CopyResource(rt_Generic_0->pSurface, rt_smaa_frame->pSurface);
 
     RCache.set_CullMode(CULL_CCW);
 }

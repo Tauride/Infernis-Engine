@@ -2752,6 +2752,11 @@ set(AI_ASCRIPT_SCRIPTCLASSES_UI_UIWINDOWS_DRAGDROP ui/UICellCustomItems.h
                                                    ui/UIDragDropListEx.cpp
                                                    ui/UIDragDropReferenceList.cpp)
 
+set(CORE_CLIENT_MATERIAL_EDITOR material_editor/EditorCamera.h
+                                material_editor/EditorCamera.cpp
+                                material_editor/MaterialEditor.h
+                                material_editor/MaterialEditor.cpp)
+
 set(CORE_CLIENT_LEVEL Level.h
                       Level.cpp
                       Level_input.cpp
@@ -3774,6 +3779,7 @@ source_group("AI\\AScript\\ScriptThread" FILES ${AI_ASCRIPT_SCRIPTTHREAD})
 source_group("AI\\ANavigation\\Pathfinding\\PathManagers\\path_manager_game" FILES ${AI_ANAVIGATION_PATHFINDING_PATHMANAGERS_PATH_MANAGER_GAME})
 source_group("AI\\AScript\\ScriptClasses\\UI\\UIWindows\\DragDrop" FILES ${AI_ASCRIPT_SCRIPTCLASSES_UI_UIWINDOWS_DRAGDROP})
 source_group("Core\\Client\\Level" FILES ${CORE_CLIENT_LEVEL})
+source_group("Core\\Client\\MaterialEditor" FILES ${CORE_CLIENT_MATERIAL_EDITOR})
 source_group("AI\\AMonsters\\monsters\\Snork" FILES ${AI_AMONSTERS_MONSTERS_SNORK})
 source_group("AI\\AMonsters\\humans\\stalker\\MovementManager\\base\\velocity_holder" FILES ${AI_AMONSTERS_HUMANS_STALKER_MOVEMENTMANAGER_BASE_VELOCITY_HOLDER})
 source_group("Core\\Client\\Objects\\items &amp; weapons\\Weapons\\Various weapons\\RGD5" FILES ${CORE_CLIENT_OBJECTS_ITEMS__AND__WEAPONS_WEAPONS_VARIOUS_WEAPONS_RGD5})
@@ -4670,6 +4676,7 @@ add_library(xrGame SHARED ${CORE_CLIENT_OBJECTS_BASE_ENTITYALIVE}
                           ${AI_AMONSTERS_HUMANS_STALKER_ANIMATIONMANAGER_PAIR}
                           ${AI_AMONSTERS_HUMANS_STALKER_ANIMATIONMANAGER}
                           ${CORE_CLIENT_LEVEL}
+                          ${CORE_CLIENT_MATERIAL_EDITOR}
                           ${AI_AMONSTERS_COMMON_MONSTER_STATES_CAMP}
                           ${AI_ASCRIPT_SCRIPTCLASSES_SCRIPTACTIONS_SCRIPT_PARTICLE_ACTION}
                           ${AI_ASCRIPT_SCRIPTCLASSES_SCRIPTMONSTERHITINFO}

@@ -1,4 +1,6 @@
 #include "pch_script.h"
+#include "material_editor/MaterialEditor.h"
+#include "../xrEngine/material_editor_mode.h"
 #include "gamepersistent.h"
 #include "../xrEngine/fmesh.h"
 #include "../xrEngine/xr_ioconsole.h"
@@ -382,7 +384,8 @@ void CGamePersistent::WeathersUpdate() {
 }
 
 bool allow_intro() {
-    return strstr(Core.Params, "-nointro") == nullptr;
+    // the material editor goes straight to its level: no logos and no game intro
+    return strstr(Core.Params, "-nointro") == nullptr && !material_editor_mode();
 }
 
 void CGamePersistent::start_logo_intro() {
@@ -394,6 +397,14 @@ void CGamePersistent::start_logo_intro() {
             m_intro->Start("intro_logo");
             Msg("intro_start intro_logo");
             Console->Hide();
+        } else if (material_editor_mode() && 0 == xr_strlen(m_game_params.m_game_or_spawn) &&
+                   NULL == g_pGameLevel && !Engine.Event.Peek("KERNEL:start")) {
+            // The material editor: its level instead of the main menu. A plain single-player
+            // server without the life simulator; the server then spawns nothing (SLS_Default).
+            string256 command;
+            xr_sprintf(command, "start server(%s/single) client(localhost)",
+                       CMaterialEditor::StartLevel().c_str());
+            Console->Execute(command);
         } else if (0 == xr_strlen(m_game_params.m_game_or_spawn) && NULL == g_pGameLevel &&
                    !Engine.Event.Peek("KERNEL:start")) {
             // No intro (-nointro): straight to the main menu. Not when a game is being
@@ -418,7 +429,7 @@ void CGamePersistent::update_logo_intro() {
 extern int g_keypress_on_start;
 void CGamePersistent::game_loaded() {
     if (Device.dwPrecacheFrame <= 2) {
-        if (g_pGameLevel && g_pGameLevel->bReady && g_keypress_on_start &&
+        if (g_pGameLevel && g_pGameLevel->bReady && g_keypress_on_start && !material_editor_mode() &&
             load_screen_renderer.b_need_user_input &&
             m_game_params.m_e_game_type == eGameIDSingle) {
             VERIFY(NULL == m_intro);

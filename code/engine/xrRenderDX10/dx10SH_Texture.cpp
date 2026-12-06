@@ -496,7 +496,9 @@ void CTexture::Load() {
         }
     }
 
-    if (pSurface && bCreateView)
+    // The video branches above (.ogm, .avi) have made their view already: a second one here would take its
+    // place and the first would never be released. One leaked view keeps the whole D3D device alive at exit.
+    if (pSurface && bCreateView && !m_pSRView)
         CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
     PostLoad();
 }

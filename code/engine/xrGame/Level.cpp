@@ -1,4 +1,6 @@
 #include "pch_script.h"
+#include "material_editor/MaterialEditor.h"
+#include "../xrEngine/material_editor_mode.h"
 #include "../xrEngine/fdemorecord.h"
 #include "../xrEngine/fdemoplay.h"
 #include "../xrEngine/environment.h"
@@ -115,6 +117,8 @@ CLevel::CLevel() : IPureClient(Device.GetTimerGlobal())
     m_space_restriction_manager = xr_new<CSpaceRestrictionManager>();
     m_client_spawn_manager = xr_new<CClientSpawnManager>();
     m_autosave_manager = xr_new<CAutosaveManager>();
+    if (material_editor_mode())
+        m_material_editor = xr_new<CMaterialEditor>();
 
 #ifdef DEBUG
     m_debug_renderer = xr_new<CDebugRenderer>();
@@ -200,6 +204,7 @@ CLevel::~CLevel()
     xr_delete(m_seniority_hierarchy_holder);
     xr_delete(m_client_spawn_manager);
     xr_delete(m_autosave_manager);
+    xr_delete(m_material_editor);
 
 #ifdef DEBUG
     xr_delete(m_debug_renderer);
@@ -453,6 +458,10 @@ void CLevel::OnFrame()
     }
 
     inherited::OnFrame();
+
+    // No actor in the material editor: its camera is what places the level camera
+    if (m_material_editor)
+        m_material_editor->OnFrame();
 
     if (!psDeviceFlags.test(rsStatistic)) {
 #ifdef DEBUG

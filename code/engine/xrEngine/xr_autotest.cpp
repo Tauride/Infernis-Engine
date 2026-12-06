@@ -7,6 +7,7 @@
 #include "x_ray.h"
 #include "xr_input.h"
 #include "Stats.h"
+#include "material_editor_mode.h"
 
 #include <dbghelp.h>
 #include <psapi.h>
@@ -422,7 +423,7 @@ namespace
 
 		bool	is_directive	(const std::string& c)
 		{
-			static const char* names[] = { "wait_frames", "wait_seconds", "wait_level", "wait_log", "expect_log", "fail_on_log",
+			static const char* names[] = { "wait_frames", "wait_seconds", "wait_level", "wait_editor", "wait_log", "expect_log", "fail_on_log",
 				"screenshot", "screenshot_overlay", "perf_begin", "perf_end", "log", "fail", "quit", "debug_crash", "debug_device_lost", "load_save",
 				"ui_move", "ui_click", "ui_rclick", "ui_dblclick", "ui_drag", "ui_down", "ui_up", "ui_wheel", "ui_key", "ui_key_down",
 				"ui_key_up", "ui_wait", "ui_expect", "ui_expect_no", "ui_dump", "ui_hover", "lua", "lua_expect", "ask_pose", "pose", 0 };
@@ -779,6 +780,14 @@ namespace
 				&& Device.dwPrecacheFrame==0 && !load_screen_renderer.b_registered;
 		}
 
+		// The material editor (-material_editor): its level is loaded and the load screen is gone.
+		// There is no actor in it, so wait_level would wait for ever.
+		bool	editor_ready	()
+		{
+			return material_editor_mode() && g_pGameLevel && g_appLoaded && g_pGameLevel->bReady
+				&& Device.dwPrecacheFrame==0 && !load_screen_renderer.b_registered;
+		}
+
 		// Searches the lines the current step has not seen yet (all of them on its first
 		// frame), so a long wait does not rescan the whole log every frame
 		bool	log_contains	(const std::string& text)
@@ -895,6 +904,24 @@ namespace
 						xr_sprintf(b,"wait_level: the load screen is still up after %.0f s (it waits for a key unless keypress_on_start is 0)",limit);
 					else
 						xr_sprintf(b,"wait_level: no level after %.0f s",limit);
+					finish_scenario(stFailed,b);
+				}
+				return false;
+			}
+			if (S.cmd=="wait_editor") {
+				double	limit	= S.arg.empty() ? 300.0 : atof(S.arg.c_str());
+				if (!material_editor_mode()) {
+					finish_scenario(stFailed,"wait_editor: the game was not started with -material_editor");
+					return false;
+				}
+				if (editor_ready()) {
+					level_name	= g_pGameLevel->name().c_str();
+					Msg			("* [autotest] the material editor is ready on level '%s' (%.1f s)",level_name.c_str(),waited);
+					return		true;
+				}
+				if (waited > limit) {
+					char	b[192];
+					xr_sprintf	(b,"wait_editor: the material editor's level is not up after %.0f s",limit);
 					finish_scenario(stFailed,b);
 				}
 				return false;

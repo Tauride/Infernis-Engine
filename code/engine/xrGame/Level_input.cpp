@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "material_editor/MaterialEditor.h"
 #include <dinput.h>
 #include "../xrEngine/xr_ioconsole.h"
 #include "entity_alive.h"
@@ -45,6 +46,10 @@ extern float g_fTimeFactor;
 void CLevel::IR_OnMouseWheel(int direction) {
     if (g_bDisableAllInput)
         return;
+    if (m_material_editor) {
+        m_material_editor->OnMouseWheel(direction);
+        return;
+    }
 
     if (CurrentGameUI()->IR_UIOnMouseWheel(direction))
         return;
@@ -72,6 +77,10 @@ void CLevel::IR_OnMouseHold(int btn) { IR_OnKeyboardHold(mouse_button_2_key[btn]
 void CLevel::IR_OnMouseMove(int dx, int dy) {
     if (g_bDisableAllInput)
         return;
+    if (m_material_editor) {
+        m_material_editor->OnMouseMove(dx, dy);
+        return;
+    }
     if (CurrentGameUI()->IR_UIOnMouseMove(dx, dy))
         return;
     if (Device.Paused() && !IsDemoPlay()
@@ -102,6 +111,17 @@ extern float g_separate_radius;
 void CLevel::IR_OnKeyboardPress(int key) {
     if (Device.dwPrecacheFrame)
         return;
+
+    // The material editor takes the keys. Of the game's own bindings only the console and the screenshot are
+    // left: the main menu least of all, a game started from it would run under the editor's camera and input.
+    if (m_material_editor) {
+        if (g_bDisableAllInput)
+            return;
+        m_material_editor->OnKeyboardPress(key);
+        const EGameActions action = get_binded_action(key);
+        if (action != kCONSOLE && action != kSCREENSHOT)
+            return;
+    }
 
 #ifdef INGAME_EDITOR
     if (Device.editor() &&

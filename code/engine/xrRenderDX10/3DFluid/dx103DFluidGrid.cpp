@@ -29,10 +29,21 @@ inline void ComputeRowColsForFlat3DTexture(int depth, int* outCols, int* outRows
 #define VERTICES_PER_LINE 2
 #define LINES_PER_SLICE 4
 
-dx103DFluidGrid::dx103DFluidGrid() {}
+dx103DFluidGrid::dx103DFluidGrid()
+    : m_pRenderQuadBuffer(nullptr), m_pSlicesBuffer(nullptr), m_pBoundarySlicesBuffer(nullptr),
+      m_pBoundaryLinesBuffer(nullptr) {}
 
 dx103DFluidGrid::~dx103DFluidGrid() {
-    //	TODO: implement init/deinit functionality and guards
+    // The geometry does not own its vertex buffer (SGeometry keeps a bare pointer): the grid made the four
+    // buffers and has to release them, or they keep the D3D device alive after the renderer is gone.
+    m_GeomRenderQuad.destroy();
+    m_GeomSlices.destroy();
+    m_GeomBoundarySlices.destroy();
+    m_GeomBoundaryLines.destroy();
+    _RELEASE(m_pRenderQuadBuffer);
+    _RELEASE(m_pSlicesBuffer);
+    _RELEASE(m_pBoundarySlicesBuffer);
+    _RELEASE(m_pBoundaryLinesBuffer);
 }
 
 void dx103DFluidGrid::Initialize(int gridWidth, int gridHeight, int gridDepth) {

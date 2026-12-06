@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "material_editor/MaterialEditor.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "../xrEngine/xr_ioc_cmd.h"
 #include "../xrEngine/customhud.h"
@@ -1920,6 +1921,7 @@ public:
 };
 
 void CCC_RegisterCommands() {
+    CMaterialEditor::RegisterConsoleCommands();
     CMD1(CCC_TextLanguage, "text_language");
     CMD1(CCC_MemStats, "stat_memory");
 #ifdef DEBUG

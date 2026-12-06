@@ -5,6 +5,7 @@
 #include "ETextureParams.h"
 
 class cl_dt_scaler;
+class cl_material_vector;
 
 class CTextureDescrMngr {
     struct texture_assoc {
@@ -35,6 +36,30 @@ class CTextureDescrMngr {
     map_TD m_texture_details;
     map_CS m_detail_scalers;
 
+public:
+    // A [material] section with version = 2 in the sidecar LTX of a base texture (wiki/PBR_MATERIALS.md).
+    // The scalars reach the G-buffer shader as two constants, bound per texture like the detail scale.
+    struct material_desc {
+        shared_str m_normal;       // "" = a flat normal
+        shared_str m_surface;      // "" = no surface texture, the scalars are the values
+        bool m_alpha_test{ false };
+        R_constant_setup* m_tint{ nullptr };   // ie_material_tint: base colour tint, normal strength
+        R_constant_setup* m_scales{ nullptr }; // ie_material_scales: roughness, metallic, specular, AO strength
+    };
+
+private:
+    struct material_constants {
+        cl_material_vector* tint{ nullptr };
+        cl_material_vector* scales{ nullptr };
+    };
+    using map_MD = xr_map<shared_str, material_desc>;
+    using map_MC = xr_map<shared_str, material_constants>;
+
+    map_MD m_materials;
+    map_MC m_material_constants; // kept until the manager goes: compiled passes hold the pointers
+
+    void LoadMaterial(const CInifile& ini, LPCSTR texture_name, STextureParams* legacy_fallback);
+
     void LoadTHM(LPCSTR initial, map_TP& texture_params);
     void LoadLTX(LPCSTR initial, map_TP& texture_params);
     void ApplyTextureParams(const map_TP& texture_params);
@@ -54,6 +79,8 @@ public:
     
     void GetTextureUsage(const shared_str& tex_name, BOOL& bDiffuse, BOOL& bBump) const;
     BOOL GetDetailTexture(const shared_str& tex_name, LPCSTR& res, R_constant_setup*& CS) const;
+    // nullptr = the texture has no version 2 material
+    [[nodiscard]] const material_desc* GetMaterialV2(const shared_str& tex_name) const;
 };
 
 #endif // _TextureDescrManager_included_

@@ -35,7 +35,64 @@ struct surface_bumped
 	float roughness;
 	float ao;
 	float pbr_reserved;
+
+	// Dielectric reflectance, 0.5 = 4%. Layout 1 has no such map.
+	float specular;
 };
+
+#ifdef IE_MATERIAL_V2
+// A version 2 material ([material] in the sidecar LTX, uber_deffer.cpp):
+//   s_mat_normal   R normal X, G normal Y, Z rebuilt   (IE_MATERIAL_NORMAL)
+//   s_mat_surface  R AO, G roughness, B metallic, A specular level   (IE_MATERIAL_SURFACE)
+// and two constants per material. A map that is not there reads as a flat
+// normal or as white, so the constants alone are the values then.
+Texture2D s_mat_normal;
+Texture2D s_mat_surface;
+uniform float4 ie_material_tint;   // rgb base colour tint, a normal strength
+uniform float4 ie_material_scales; // roughness, metallic, specular, AO strength
+
+surface_bumped sload_material(float2 tc)
+{
+	surface_bumped S;
+
+	S.base = s_base.Sample(smp_base, tc);
+	S.base.rgb *= ie_material_tint.rgb;
+
+#ifdef IE_MATERIAL_NORMAL
+	float2 normalXY = s_mat_normal.Sample(smp_base, tc).xy * 2.0f - 1.0f;
+	float normalZ = sqrt(saturate(1.0f - dot(normalXY, normalXY)));
+
+	S.normal = normalize(float3(normalXY * ie_material_tint.a, max(normalZ, 0.001f)));
+#else
+	S.normal = float3(0.0f, 0.0f, 1.0f);
+#endif
+
+#ifdef IE_MATERIAL_SURFACE
+	float4 surface = s_mat_surface.Sample(smp_base, tc);
+#else
+	float4 surface = float4(1.0f, 1.0f, 1.0f, 1.0f);
+#endif
+
+	S.ao = lerp(1.0f, surface.r, ie_material_scales.w);
+	S.roughness = saturate(surface.g * ie_material_scales.x);
+	S.metallic = saturate(surface.b * ie_material_scales.y);
+	S.specular = saturate(surface.a * ie_material_scales.z);
+
+	S.gloss = 1.0f - S.roughness;
+	S.height = 0.0f;
+	S.pbr_reserved = 0.0f;
+
+	return S;
+}
+#endif // IE_MATERIAL_V2
+
+#if defined(USE_PBR) && defined(IE_MATERIAL_A_TARGET)
+// What a PBR surface writes to the material target of the G-buffer.
+float4 sload_material_a(surface_bumped S)
+{
+	return gbuf_pack_material_a(S.metallic, S.ao, S.specular, IE_SHADING_MODEL_DEFAULT, 0u);
+}
+#endif
 
 float4 tbase(float2 tc)
 {
@@ -201,6 +258,7 @@ void decode_bump(
 	S.roughness = saturate(NuE.g);
 	S.pbr_reserved = NuE.b;
 	S.ao = saturate(NuE.a);
+	S.specular = 0.5f;
 
 	// Temporary bridge for old lighting.
 	// Later gloss disappears from the PBR lighting path.
@@ -220,6 +278,7 @@ void decode_bump(
 	S.roughness = 1.0f - S.gloss;
 	S.ao = 1.0f;
 	S.pbr_reserved = 0.0f;
+	S.specular = 0.5f;
 
 #endif
 }
@@ -326,6 +385,9 @@ surface_bumped sload_i(p_bumped I, float2 pixeloffset)
 
 surface_bumped sload(p_bumped I)
 {
+#ifdef IE_MATERIAL_V2
+	return sload_material(I.tcdh);
+#else
 	surface_bumped      S = sload_i(I);
 #ifndef USE_PBR
 	S.normal.z *= 0.5;
@@ -335,10 +397,18 @@ surface_bumped sload(p_bumped I)
 	S.height = 0;
 #endif	//	GBUFFER_OPTIMIZATION
 	return              S;
+#endif	//	IE_MATERIAL_V2
 }
 
 surface_bumped sload(p_bumped I, float2 pixeloffset)
 {
+#ifdef IE_MATERIAL_V2
+	float2 tc = I.tcdh.xy;
+#ifdef	MSAA_ALPHATEST_DX10_1
+	tc += pixeloffset.x * ddx(I.tcdh.xy) + pixeloffset.y * ddy(I.tcdh.xy);
+#endif
+	return sload_material(tc);
+#else
 	surface_bumped      S = sload_i(I, pixeloffset);
 #ifndef USE_PBR
 	S.normal.z *= 0.5;
@@ -347,6 +417,7 @@ surface_bumped sload(p_bumped I, float2 pixeloffset)
 	S.height = 0;
 #endif	//	GBUFFER_OPTIMIZATION
 	return              S;
+#endif	//	IE_MATERIAL_V2
 }
 
 #endif

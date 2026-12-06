@@ -70,6 +70,7 @@ public:
     ref_rt rt_Generic;
     ref_rt rt_Position; // 64bit,	fat	(x,y,z,?)				(eye-space)
     ref_rt rt_Normal;   // 64bit,	fat	(x,y,z,hemi)			(eye-space)
+    ref_rt rt_MaterialA; // 32bit (metallic, AO, specular level, shading model id + flags); PBR rendering only
     ref_rt rt_Color;    // 64/32bit,fat	(r,g,b,specular-gloss)	(or decompressed MET-8-8-8-8)
 
     //

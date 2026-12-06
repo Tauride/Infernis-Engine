@@ -47,14 +47,15 @@ u32 ps_r4_aa_mode = 0;
 xr_token qaa_mode_token[] = { { "st_opt_aa_msaa", 0 }, { "st_opt_aa_smaa", 1 }, { 0, 0 } };
 
 // DX10/DX11: what PBR rendering shows, for looking at materials. The first is the game's picture,
-// the next five are what the G-buffer holds, two leave one lobe of the PBR lighting, the last
-// marks PBR materials green and legacy ones magenta.
+// the next five are what the G-buffer holds, two leave one lobe of the PBR lighting, "material"
+// shows the shading model of the pixel (legacy magenta, default lit green), "specular_level" the
+// dielectric reflectance the G-buffer holds.
 // Only with [shader_extensions] enable_pbr_rendering on. Not saved to user.ltx.
 u32 ps_r4_pbr_debug_view = 0;
 xr_token qpbr_debug_view_token[] = { { "lit", 0 },      { "base_color", 1 }, { "normal", 2 },
                                      { "roughness", 3 }, { "metallic", 4 },   { "ao", 5 },
                                      { "diffuse", 6 },   { "specular", 7 },   { "material", 8 },
-                                     { 0, 0 } };
+                                     { "specular_level", 9 }, { 0, 0 } };
 xr_token qmsaa_token[] = { { "st_opt_off", 0 },
                            { "2x", 1 },
                            { "4x", 2 },

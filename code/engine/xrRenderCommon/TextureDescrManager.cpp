@@ -15,8 +15,19 @@ public:
     }
 };
 
+// One float4 of a version 2 material, set when the pass is applied. No shader is recompiled for a new value.
+class cl_material_vector : public R_constant_setup {
+public:
+    Fvector4 value;
+
+    cl_material_vector() { value.set(1.f, 1.f, 1.f, 1.f); }
+    void setup(R_constant* C) override { RCache.set_c(C, value.x, value.y, value.z, value.w); }
+};
+
 namespace {
 constexpr LPCSTR texture_ltx_section = "texture";
+constexpr LPCSTR material_ltx_section = "material";
+constexpr u32 material_ltx_version = 2;
 constexpr LPCSTR texture_ltx_legacy_section = "texture_material";
 
 void fix_texture_description_name(LPSTR fn) {
@@ -132,11 +143,22 @@ void CTextureDescrMngr::LoadLTX(LPCSTR initial, map_TP& texture_params) {
         FS.update_path(full_path, initial, file.name.c_str());
         CInifile ini(full_path, TRUE, TRUE, FALSE);
         LPCSTR section = find_texture_ltx_section(ini);
-        if (!section)
+        const bool has_material = ini.section_exist(material_ltx_section);
+        if (!section && !has_material)
             continue;
 
         xr_strcpy(texture_name, file.name.c_str());
         fix_texture_description_name(texture_name);
+
+        if (has_material) {
+            // A texture nothing else describes gets its legacy material from the scalars; a .thm or a
+            // [texture] section keeps the say.
+            const bool undescribed = !section && texture_params.find(texture_name) == texture_params.end();
+            LoadMaterial(ini, texture_name, undescribed ? &texture_params[texture_name] : nullptr);
+        }
+        if (!section)
+            continue;
+
         STextureParams& tp = texture_params[texture_name];
 
         if (ini.line_exist(section, "type")) {
@@ -171,6 +193,88 @@ void CTextureDescrMngr::LoadLTX(LPCSTR initial, map_TP& texture_params) {
         }
         if (ini.line_exist(section, "bump_texture"))
             tp.bump_name = ini.r_string(section, "bump_texture");
+    }
+}
+
+void CTextureDescrMngr::LoadMaterial(const CInifile& ini, LPCSTR texture_name,
+                                     STextureParams* legacy_fallback) {
+    LPCSTR section = material_ltx_section;
+    LPCSTR version_value = ini.line_exist(section, "version") ? ini.r_string(section, "version") : nullptr;
+    const u32 version = version_value ? u32(atoi(version_value)) : 0;
+    if (version != material_ltx_version) {
+        Msg("! Texture LTX [%s]: [material] needs version = %d, the section is ignored", texture_name,
+            material_ltx_version);
+        return;
+    }
+
+    // nullptr for a key that is absent or left empty ("normal =")
+    auto read_string = [&](LPCSTR key) -> LPCSTR {
+        LPCSTR value = ini.line_exist(section, key) ? ini.r_string(section, key) : nullptr;
+        return value && value[0] ? value : nullptr;
+    };
+    auto read_float = [&](LPCSTR key, float fallback, float low, float high) {
+        return read_string(key) ? clampr(ini.r_float(section, key), low, high) : fallback;
+    };
+    auto read_texture = [&](LPCSTR key) {
+        string_path name = "";
+        if (LPCSTR value = read_string(key)) {
+            xr_strcpy(name, value);
+            fix_texture_description_name(name);
+            strlwr(name);
+        }
+        return shared_str(name);
+    };
+
+    material_desc desc;
+
+    // The other shading models and blending come with later stages: say so and draw the default.
+    if (LPCSTR value = read_string("shading_model"))
+        if (0 != stricmp(value, "default"))
+            Msg("! Texture LTX [%s]: shading_model [%s] is not supported yet, using default", texture_name,
+                value);
+    if (LPCSTR value = read_string("alpha_mode")) {
+        if (0 == stricmp(value, "test"))
+            desc.m_alpha_test = true;
+        else if (0 != stricmp(value, "opaque"))
+            Msg("! Texture LTX [%s]: alpha_mode [%s] is not supported yet, using opaque", texture_name,
+                value);
+    }
+
+    desc.m_normal = read_texture("normal");
+    desc.m_surface = read_texture("surface");
+
+    // A surface texture is multiplied by the scalars. Without one the texture reads as white, so the
+    // scalars are the values: their defaults are then the defaults of the parameters.
+    const bool has_surface = desc.m_surface.size() != 0;
+    Fvector3 tint = { 1.f, 1.f, 1.f };
+    if (read_string("base_color_tint"))
+        tint = ini.r_fvector3(section, "base_color_tint");
+    const float normal_strength = read_float("normal_strength", 1.f, 0.f, 8.f);
+    const float roughness = read_float("roughness_scale", has_surface ? 1.f : 0.6f, 0.f, 4.f);
+    const float metallic = read_float("metallic_scale", has_surface ? 1.f : 0.f, 0.f, 4.f);
+    const float specular = read_float("specular", 0.5f, 0.f, 1.f);
+    const float ao_strength = read_float("ao_strength", 1.f, 0.f, 1.f);
+
+    material_constants& constants = m_material_constants[texture_name];
+    if (!constants.tint) {
+        constants.tint = xr_new<cl_material_vector>();
+        constants.scales = xr_new<cl_material_vector>();
+    }
+    constants.tint->value.set(std::max(tint.x, 0.f), std::max(tint.y, 0.f), std::max(tint.z, 0.f),
+                              normal_strength);
+    constants.scales->value.set(roughness, metallic, specular, ao_strength);
+    desc.m_tint = constants.tint;
+    desc.m_scales = constants.scales;
+
+    m_materials[texture_name] = desc;
+
+    if (legacy_fallback && !has_surface) {
+        // Renderers without the PBR path light the texture with a legacy material from the scalars:
+        // metal for a metallic one, otherwise the shinier the smoother (Oren-Nayar .. Blinn .. Phong).
+        // With a surface texture the scalars are only multipliers and the default material stays.
+        const float legacy = metallic >= 0.5f ? 2.5f : 2.f * (1.f - clampr(roughness, 0.f, 1.f));
+        legacy_fallback->material = STextureParams::ETMaterial(iFloor(legacy));
+        legacy_fallback->material_weight = legacy - floorf(legacy);
     }
 }
 
@@ -237,6 +341,7 @@ void CTextureDescrMngr::Load() {
     // them. A texture can also be described entirely by LTX without a THM.
     LoadTHM("$game_textures$", texture_params);
     LoadTHM("$level$", texture_params);
+    m_materials.clear();
     LoadLTX("$game_textures$", texture_params);
     LoadLTX("$level$", texture_params);
     ApplyTextureParams(texture_params);
@@ -250,6 +355,7 @@ void CTextureDescrMngr::UnLoad() {
     // Всі структури тепер живуть всередині map і знищуються автоматично!
     // Ми позбулися тисяч xr_delete, що радикально прискорює вивантаження рівня.
     m_texture_details.clear();
+    m_materials.clear();
 }
 
 CTextureDescrMngr::~CTextureDescrMngr() {
@@ -258,6 +364,17 @@ CTextureDescrMngr::~CTextureDescrMngr() {
         xr_delete(scaler);
     }
     m_detail_scalers.clear();
+
+    for (auto& [key, constants] : m_material_constants) {
+        xr_delete(constants.tint);
+        xr_delete(constants.scales);
+    }
+    m_material_constants.clear();
+}
+
+const CTextureDescrMngr::material_desc* CTextureDescrMngr::GetMaterialV2(const shared_str& tex_name) const {
+    const auto it = m_materials.find(tex_name);
+    return it != m_materials.end() ? &it->second : nullptr;
 }
 
 shared_str CTextureDescrMngr::GetBumpName(const shared_str& tex_name) const {

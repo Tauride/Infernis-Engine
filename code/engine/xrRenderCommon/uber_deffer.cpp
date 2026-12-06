@@ -19,7 +19,22 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 #endif
 
 #ifdef USE_DX11
-    const bool usePBR = infernis_pbr_rendering_enabled() && isPBRTexture;
+    // A version 2 material ([material] in the sidecar LTX) replaces whatever else describes the texture,
+    // with PBR rendering on. It always takes the plain normal-mapped shaders: the pixel shader reads the
+    // material's own textures, or none, and its constants. Detail textures, parallax and tessellation of
+    // these materials come with a later stage and are left out here. Terrain ("impl") and grass
+    // ("detail_*") have no such shaders yet: there the material is ignored and the surface stays legacy.
+    const bool materialSurface = 0 == strncmp(_pspec, "base", 4) && 0 != strncmp(_vspec, "detail", 6);
+    const CTextureDescrMngr::material_desc* materialV2 =
+        materialSurface && infernis_pbr_rendering_enabled()
+            ? DEV->m_textures_description.GetMaterialV2(fname)
+            : nullptr;
+    if (materialV2 && materialV2->m_alpha_test)
+        _aref = TRUE;
+#endif
+
+#ifdef USE_DX11
+    const bool usePBR = !materialV2 && infernis_pbr_rendering_enabled() && isPBRTexture;
 
     if (usePBR) {
         RImplementation.addShaderOption("USE_PBR", "1");
@@ -45,6 +60,43 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
     }
 
     string256 ps, vs, dt;
+#ifdef USE_DX11
+    if (materialV2) {
+        // deffer_<vs>[_lmh]_bump + deffer_<ps>[_lmh][_aref]_bump, named by what the material has
+        string64 variant;
+        strconcat(sizeof(variant), variant, "(USE_PBR,MATERIAL_V2", materialV2->m_normal.size() ? ",N" : "",
+                  materialV2->m_surface.size() ? ",S" : "", ")");
+        strconcat(sizeof(vs), vs, "deffer_", _vspec, lmap ? "_lmh" : "", "_bump", variant);
+        strconcat(sizeof(ps), ps, "deffer_", _pspec, lmap ? "_lmh" : "", _aref ? "_aref" : "", "_bump",
+                  variant);
+
+        RImplementation.addShaderOption("USE_PBR", "1");
+        RImplementation.addShaderOption("IE_MATERIAL_V2", "1");
+        if (materialV2->m_normal.size())
+            RImplementation.addShaderOption("IE_MATERIAL_NORMAL", "1");
+        if (materialV2->m_surface.size())
+            RImplementation.addShaderOption("IE_MATERIAL_SURFACE", "1");
+        C.r_Pass(vs, ps, FALSE);
+        RImplementation.clearAllShaderOptions();
+
+        C.r_dx10Texture("s_base", C.L_textures[0]);
+        if (materialV2->m_normal.size())
+            C.r_dx10Texture("s_mat_normal", materialV2->m_normal.c_str());
+        if (materialV2->m_surface.size())
+            C.r_dx10Texture("s_mat_surface", materialV2->m_surface.c_str());
+        C.r_dx10Sampler("smp_base");
+        if (lmap) {
+            C.r_dx10Texture("s_hemi", C.L_textures[2]);
+            C.r_dx10Sampler("smp_rtlinear");
+        }
+        C.r_Constant("ie_material_tint", materialV2->m_tint);
+        C.r_Constant("ie_material_scales", materialV2->m_scales);
+
+        if (!DO_NOT_FINISH)
+            C.r_End();
+        return;
+    }
+#endif
     strconcat(sizeof(vs), vs, "deffer_", _vspec, lmap ? "_lmh" : "");
     strconcat(sizeof(ps), ps, "deffer_", _pspec, lmap ? "_lmh" : "");
     xr_strcpy(dt, sizeof(dt),

@@ -16,6 +16,7 @@
 #include "../xrRenderDX10/DX10 Rain/dx10RainBlender.h"
 
 #include "xrRenderCommon/dxRenderDeviceRender.h"
+#include "xrRenderCommon/infernis_pbr_settings.h"
 
 #include <D3DX10Tex.h>
 
@@ -59,6 +60,7 @@ void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, const ref_rt& _3
         RCache.set_RT(_3->pRT, 2);
     else
         RCache.set_RT(NULL, 2);
+    RCache.set_RT(NULL, 3); // the material target of the G-buffer pass
     RCache.set_ZB(zb);
     //	RImplementation.rmNormal				();
 }
@@ -110,6 +112,7 @@ void CRenderTarget::u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTa
     RCache.set_RT(_1, 0);
     RCache.set_RT(_2, 1);
     RCache.set_RT(_3, 2);
+    RCache.set_RT(NULL, 3); // the material target of the G-buffer pass
     RCache.set_ZB(zb);
     //	RImplementation.rmNormal				();
 }
@@ -365,6 +368,11 @@ CRenderTarget::CRenderTarget() {
 
         if (!RImplementation.o.dx10_gbuffer_opt)
             rt_Normal.create(r2_RT_N, w, h, D3DFMT_A16B16G16R16F, SampleCount);
+
+        // The extra G-buffer target of the PBR materials. Without PBR rendering it does not exist and no
+        // shader is built to write or read it (IE_MATERIAL_A_TARGET).
+        if (infernis_pbr_rendering_enabled())
+            rt_MaterialA.create(r2_RT_material_a, w, h, D3DFMT_A8R8G8B8, SampleCount);
 
         // select albedo & accum
         if (RImplementation.o.mrtmixdepth) {

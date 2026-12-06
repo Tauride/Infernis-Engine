@@ -1,0 +1,100 @@
+#include "common.h"
+#include "lmodel.h"
+//#include "shadow.h"
+
+#ifndef ISAMPLE
+#define ISAMPLE 0
+#endif
+
+#ifndef USE_MSAA
+Texture2D	s_patched_normal;
+#else
+Texture2DMS< float4, MSAA_SAMPLES >	s_patched_normal;
+#endif
+
+// Infernis Engine PBR: with the material target (IE_MATERIAL_A_TARGET) the alpha of the albedo target is
+// roughness on a PBR pixel and gloss on a legacy one, and rain has to move the two in opposite directions.
+// The pass then blends with two outputs (dx10RainBlender.cpp):
+//   albedo.rgb = albedo.rgb * color.rgb
+//   albedo.a   = color.a + albedo.a * (1 - factor.a)
+// A legacy pixel gets the gloss added as before (factor.a = 0), a PBR pixel gets its roughness scaled down
+// (color.a = 0). Without the define this file compiles to what it always did.
+#ifdef IE_MATERIAL_A_TARGET
+// How much of the roughness a fully wet surface loses: the water film is smooth, the surface under it is not.
+#define IE_RAIN_ROUGHNESS_LOSS 0.8f
+
+struct rain_gloss_out
+{
+	float4 color : SV_Target0;
+	float4 factor : SV_Target1;
+};
+#define RAIN_GLOSS_OUT rain_gloss_out
+#define RAIN_GLOSS_SEMANTIC
+#else
+#define RAIN_GLOSS_OUT float4
+#define RAIN_GLOSS_SEMANTIC : SV_Target
+#endif
+
+#ifdef MSAA_OPTIMIZATION
+RAIN_GLOSS_OUT main ( float2 tc : TEXCOORD0, float2 tcJ : TEXCOORD1, uint iSample : SV_SAMPLEINDEX ) RAIN_GLOSS_SEMANTIC
+#else
+RAIN_GLOSS_OUT main ( float2 tc : TEXCOORD0, float2 tcJ : TEXCOORD1 ) RAIN_GLOSS_SEMANTIC
+#endif
+{
+#ifndef USE_MSAA
+	float Gloss = s_patched_normal.Sample( smp_nofilter, tc ).a;
+#else
+#ifndef MSAA_OPTIMIZATION
+	float Gloss = s_patched_normal.Load(int3( tc * pos_decompression_params2.xy, 0 ), ISAMPLE ).a;
+#else
+	float Gloss = s_patched_normal.Load(int3( tc * pos_decompression_params2.xy, 0 ), iSample).a;
+#endif	
+#endif
+
+//	float ColorIntencity = 1 - Gloss*0.5;
+
+	float ColorIntencity = 1 - sqrt(Gloss);
+
+//	ColorIntencity = max (ColorIntencity, 0.75);
+	ColorIntencity = max (ColorIntencity, 0.5);
+
+//	float ColorIntencity = (Gloss-0.1)/(Gloss+0.00001);
+
+//	ColorIntencity = min (ColorIntencity, 1);
+
+	//return float4(1,1,1,Gloss);
+#ifdef IE_MATERIAL_A_TARGET
+#ifndef USE_MSAA
+	float4 A = s_material_a.Sample( smp_nofilter, tc );
+#else
+#ifndef MSAA_OPTIMIZATION
+	float4 A = s_material_a.Load(int3( tc * pos_decompression_params2.xy, 0 ), ISAMPLE );
+#else
+	float4 A = s_material_a.Load(int3( tc * pos_decompression_params2.xy, 0 ), iSample);
+#endif
+#endif
+
+	float model, pbr, metallic, ao, specular;
+	gbuf_unpack_material_a(A, model, pbr, metallic, ao, specular);
+
+	rain_gloss_out O;
+
+	if (pbr > 0.5f)
+	{
+		// Water darkens what soaks it up; a metal does not, its base colour is its reflectance.
+		float Intencity = lerp(ColorIntencity, 1.0f, metallic);
+
+		O.color = float4( Intencity, Intencity, Intencity, 0.0f );
+		O.factor = float4( 0.0f, 0.0f, 0.0f, Gloss * IE_RAIN_ROUGHNESS_LOSS );
+	}
+	else
+	{
+		O.color = float4( ColorIntencity, ColorIntencity, ColorIntencity, Gloss*0.8);
+		O.factor = float4( 0.0f, 0.0f, 0.0f, 0.0f );
+	}
+
+	return O;
+#else
+	return float4( ColorIntencity, ColorIntencity, ColorIntencity, Gloss*0.8);
+#endif
+}

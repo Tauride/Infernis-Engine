@@ -1,5 +1,21 @@
 #include "stdafx.h"
 #include "./dx10RainBlender.h"
+#include "../../xrRenderCommon/infernis_pbr_settings.h"
+
+// PBR materials: the alpha of the albedo target is roughness on a PBR pixel and gloss on a legacy one. The gloss
+// pass adds to it (the alpha blend is still the ONE, ONE of r_Pass), which is right for gloss only. With the
+// material target the shader has a second output and the alpha becomes
+//     color.a + albedo.a * (1 - factor.a)
+// so that a legacy pixel still gets the addition and a PBR pixel gets its roughness scaled down
+// (rain_apply_gloss.ps). The colour blend is not touched.
+static void rain_gloss_pbr_blend(CBlender_Compile& C) {
+#ifdef USE_DX11
+    if (infernis_pbr_rendering_enabled())
+        C.RS.SetRS(D3DRS_DESTBLENDALPHA, D3DBLEND_INVSRCCOLOR2); // INV_SRC1_ALPHA for the alpha channel
+#else
+    (void)C;
+#endif
+}
 
 void CBlender_rain::Compile(CBlender_Compile& C) {
     IBlender::Compile(C);
@@ -139,6 +155,7 @@ void CBlender_rain::Compile(CBlender_Compile& C) {
 
         C.RS.SetRS(D3DRS_SRCBLEND, D3DBLEND_ZERO);
         C.RS.SetRS(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+        rain_gloss_pbr_blend(C);
 
         C.r_End();
 
@@ -264,6 +281,7 @@ void CBlender_rain_msaa::Compile(CBlender_Compile& C) {
 
         C.RS.SetRS(D3DRS_SRCBLEND, D3DBLEND_ZERO);
         C.RS.SetRS(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+        rain_gloss_pbr_blend(C);
 
         C.r_End();
 

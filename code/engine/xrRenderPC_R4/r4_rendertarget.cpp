@@ -1002,8 +1002,8 @@ void CRenderTarget::CaptureScopeLens() {
     RCache.set_RT(nullptr, 0);
     RCache.set_RT(nullptr, 1);
     RCache.set_RT(nullptr, 2);
-    HW.pContext->CopyResource(rt_ScopeLens->pTexture->surface_get(),
-                              rt_Generic_0->pTexture->surface_get());
+    HW.pContext->CopyResource(rt_ScopeLens->pSurface,
+                              rt_Generic_0->pSurface);
     // The main world pass shares intermediates and the same Device.dwFrame.
     // Force its lighting accumulator to clear rather than reuse lens lighting.
     dwAccumulatorClearMark = 0;

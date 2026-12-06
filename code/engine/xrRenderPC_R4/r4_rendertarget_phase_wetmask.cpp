@@ -19,10 +19,10 @@ bool CRender::WetMaskEnabled() const { return !!ps_r2_ls_flags_ext.test(R4FLAGEX
 // than one: the scope lens).
 void CRenderTarget::puddles_copy_frame() {
     if (RImplementation.o.dx10_msaa)
-        HW.pContext->ResolveSubresource(rt_PuddlesImage->pTexture->surface_get(), 0,
-                                        rt_Generic_0_r->pTexture->surface_get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+        HW.pContext->ResolveSubresource(rt_PuddlesImage->pSurface, 0,
+                                        rt_Generic_0_r->pSurface, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
     else
-        HW.pContext->CopyResource(rt_PuddlesImage->pTexture->surface_get(), rt_Generic_0->pTexture->surface_get());
+        HW.pContext->CopyResource(rt_PuddlesImage->pSurface, rt_Generic_0->pSurface);
 }
 
 void CRenderTarget::wetmask_destroy() {

@@ -55,6 +55,7 @@ powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\n
 | `wet_mask.cfg` | wet ground from `level.wetmask` on the SDK-built Cordon: read, drawn dry / wet at three levels, reflections and the switch (run with `tests\autotest\run_wet_mask.ps1 -Mask <level.wetmask from the Level Editor>`) | ~25 s |
 | `wet_mask_steps.cfg` | steps on wet ground: the `level.wet_ground` lookup on and off a painted spot, and a walk across it (run with `tests\autotest\run_wet_mask.ps1 -Scenario wet_mask_steps.cfg -Mask <the test mask> -Replace`) | ~20 s |
 | `pbr_reference.cfg` | PBR reference materials (twelve one-colour barrels in PBR layout 1, the same as version 2 materials, six version 2 feature checks, static level geometry with version 2 sidecars; PBR rendering on for the run): a lit picture and one for each `r4_pbr_debug_view` view per set (run with `tests\autotest\run_pbr_reference.ps1`, which builds and removes the hidden pack; needs Python 3) | ~60 s |
+| `pbr_rain.cfg` | rain on PBR materials: the version 2 reference barrels dry and wet, lit and in the `roughness` and `base_color` views (run with `tests\autotest\run_pbr_reference.ps1 -Scenario pbr_rain.cfg`) | ~35 s |
 | `pose.cfg` | the `pose` step puts the actor and the camera where it says | ~17 s |
 | `ui_inventory.cfg` | in a level: inventory opened with the bound key, an item found by section, closed | ~17 s |
 | `selftest_*.cfg` | the harness itself (crash and timeout paths) | ~3-25 s |

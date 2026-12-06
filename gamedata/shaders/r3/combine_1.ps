@@ -65,8 +65,8 @@ static const int IE_PBR_SSLR_BINARY_STEPS = 5;
 static const float IE_PBR_SSLR_MAX_DISTANCE = 2.0f;
 static const float IE_PBR_SSLR_THICKNESS = 0.08f;
 
-// r4_pbr_debug_view base_color .. ao and material: what the G-buffer holds
-// for the pixel, PBR material or not.
+// r4_pbr_debug_view base_color .. ao, material and specular_level: what the
+// G-buffer holds for the pixel, PBR material or not.
 bool ie_pbr_debug_is_gbuffer_view(float view)
 {
     return (view > 0.5f && view < 5.5f) || view > 7.5f;
@@ -74,14 +74,28 @@ bool ie_pbr_debug_is_gbuffer_view(float view)
 
 float3 ie_pbr_debug_gbuffer_color(gbuffer_data gbd, float view)
 {
+    if (view > 8.5f)
+    {
+        // Specular level: 0.5 is the usual 4% dielectric reflectance, also
+        // what a legacy pixel reads as.
+        return saturate(gbd.specular).xxx;
+    }
+
     if (view > 7.5f)
     {
-        // Green = the PBR marker of the material survived the G-buffer
-        // packing; magenta = a legacy material.
-        return
-            gbd.pbr > 0.5f ?
-            float3(0.0f, 1.0f, 0.0f) :
-            float3(1.0f, 0.0f, 1.0f);
+        // The shading model id of the material target: magenta = legacy (0),
+        // green = default lit (1). The ids of later models get a blue ramp.
+        if (gbd.model < 0.5f)
+        {
+            return float3(1.0f, 0.0f, 1.0f);
+        }
+
+        if (gbd.model < 1.5f)
+        {
+            return float3(0.0f, 1.0f, 0.0f);
+        }
+
+        return float3(0.0f, gbd.model * (1.0f / 15.0f), 1.0f);
     }
 
     if (view < 1.5f)
@@ -96,11 +110,11 @@ float3 ie_pbr_debug_gbuffer_color(gbuffer_data gbd, float view)
         return normalize(gbd.N) * 0.5f + 0.5f;
     }
 
-    // Roughness, metallic, packed hemi * material AO.
+    // Roughness, metallic, material AO (not the sky visibility of the hemi).
     float value =
         view < 3.5f ? gbd.roughness :
         view < 4.5f ? gbd.metallic :
-        gbd.hemi;
+        gbd.ao;
 
     return saturate(value).xxx;
 }
@@ -425,8 +439,20 @@ float3 ie_pbr_sslr_screen_reflection(
                 s_accumulator.Load(int3(radiancePixel, 0), sampleIndex);
 #endif
 
+#ifdef IE_MATERIAL_A_TARGET
+#ifndef USE_MSAA
+            float4 hitMaterial =
+                s_material_a.Sample(smp_nofilter, rayTC);
+#else
+            float4 hitMaterial =
+                s_material_a.Load(int3(radiancePixel, 0), sampleIndex);
+#endif
+            float pbrHit =
+                (((uint)(hitMaterial.a * 255.0f + 0.5f)) & 15u) != 0u ? 1.0f : 0.0f;
+#else
             float pbrHit =
                 gbuf_is_pbr(packedPosition.w) ? 1.0f : 0.0f;
+#endif
 
             float3 legacyRadiance =
                 max(hitBase.rgb, float3(0.0f, 0.0f, 0.0f)) *
@@ -518,6 +544,7 @@ float3 ie_pbr_ambient_ibl(
     float3 albedo,
     float metallic,
     float roughness,
+    float specularLevel,
     float hemiAo,
     float screenOcclusion,
     int sampleIndex
@@ -591,7 +618,8 @@ float3 ie_pbr_ambient_ibl(
     float3 F0 =
         ie_pbr_resolve_f0(
             albedo,
-            metallic
+            metallic,
+            specularLevel
         );
 
     float2 envBrdf =
@@ -804,7 +832,10 @@ if (gbd.pbr > 0.5f)
             ie_pbr_prepare_albedo(D.rgb),
             gbd.metallic,
             gbd.roughness,
-            gbd.hemi,
+            gbd.specular,
+            // Material AO and sky visibility are stored apart and both dim
+            // the ambient light.
+            gbd.ao * ie_pbr_sky_visibility(gbd.hemi),
             occ,
 #ifdef USE_MSAA
             ISAMPLE

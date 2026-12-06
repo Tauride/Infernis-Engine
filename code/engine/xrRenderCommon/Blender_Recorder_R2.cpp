@@ -40,6 +40,12 @@ void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _ps, bool bFog, BOOL bZtest, BO
     ctable.merge(&ps->constants);
     ctable.merge(&vs->constants);
 
+#ifdef USE_DX11
+    // PBR materials: any shader that reads the material target of the G-buffer (gbuffer_load_data in
+    // common_functions.h, only with PBR rendering on) gets it here, whichever blender made the pass.
+    r_dx10Texture("s_material_a", "$user$material_a");
+#endif
+
     // Last Stage - disable
     if (0 == stricmp(_ps, "null")) {
         RS.SetTSS(0, D3DTSS_COLOROP, D3DTOP_DISABLE);

@@ -298,12 +298,17 @@ struct v_static_color
 
 ////////////////////////////////////////////////////////////////
 // defer
+// IE_MATERIAL_A_TARGET: the R4 engine defines it with PBR rendering on. The G-buffer then has one more
+// 8-bit target after the stock ones; without it every shader here compiles as it always did.
 #ifndef GBUFFER_OPTIMIZATION
 struct f_deffer 
 {
  float4 position: SV_Target0; // px,py,pz, m-id
  float4 Ne : SV_Target1; // nx,ny,nz, hemi
  float4 C : SV_Target2; // r, g, b, gloss
+#ifdef IE_MATERIAL_A_TARGET
+ float4 material_a : SV_Target3; // metallic, AO, specular level, shading model id + flags
+#endif
 #ifdef EXTEND_F_DEFFER
  uint mask : SV_COVERAGE;
 #endif
@@ -313,6 +318,9 @@ struct f_deffer
 {
  float4 position: SV_Target0; // xy=encoded normal, z = pz, w = encoded(m-id,hemi)
  float4 C : SV_Target1; // r, g, b, gloss
+#ifdef IE_MATERIAL_A_TARGET
+ float4 material_a : SV_Target2; // metallic, AO, specular level, shading model id + flags
+#endif
 #ifdef EXTEND_F_DEFFER
  uint mask : SV_COVERAGE;
 #endif
@@ -331,9 +339,14 @@ struct gbuffer_data
     float  gloss;
 
     // Infernis Engine PBR
-    float  pbr;
+    float  pbr; // 1 = any shading model but legacy
     float  metallic;
     float  roughness;
+
+    // From the material target; a legacy pixel has AO 1, specular level 0.5, model 0.
+    float  ao; // material AO, apart from hemi (sky visibility)
+    float  specular; // dielectric reflectance, 0.5 = 4%
+    float  model; // shading model id, IE_SHADING_MODEL_*
 };
 
 ////////////////////////////////////////////////////////////////

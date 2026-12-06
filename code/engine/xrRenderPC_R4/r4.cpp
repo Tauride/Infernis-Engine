@@ -1081,6 +1081,10 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
 
     defines[def_it++] = { "IE_PBR_RENDERING_ENABLED", c_infernis_pbr };
     defines[def_it++] = { "IE_PBR_SSLR_MODE", c_infernis_sslr };
+    // The G-buffer has the material target (r4_rendertarget.cpp). The name of the compiled shader
+    // already tells the two apart by the PBR character above.
+    if (infernisPbrEnabled)
+        defines[def_it++] = { "IE_MATERIAL_A_TARGET", "1" };
     sh_name[len++] = c_infernis_pbr[0];
     sh_name[len++] = c_infernis_sslr[0];
     // options

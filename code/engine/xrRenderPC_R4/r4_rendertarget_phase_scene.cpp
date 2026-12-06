@@ -59,6 +59,12 @@ void CRenderTarget::phase_scene_prepare() {
         }
     }
 
+    // PBR materials: a pixel nobody writes this frame is a legacy one (shading model id 0)
+    if (rt_MaterialA) {
+        FLOAT legacyMaterial[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        HW.pContext->ClearRenderTargetView(rt_MaterialA->pRT, legacyMaterial);
+    }
+
     //	Igor: for volumetric lights
     m_bHasActiveVolumetric = false;
     //	Clear later if try to draw volumetric
@@ -85,6 +91,11 @@ void CRenderTarget::phase_scene_begin() {
         // else								u_setrt		(rt_Position,	rt_Color,
         // rt_Normal,		pZB);
     }
+
+    // PBR materials: the material target follows the targets above (f_deffer in common_iostructs.h).
+    // Every other u_setrt takes it off again, so only the G-buffer shaders ever write it.
+    if (rt_MaterialA)
+        RCache.set_RT(rt_MaterialA->pRT, RImplementation.o.dx10_gbuffer_opt ? 2 : 3);
 
     // Stencil - write 0x1 at pixel pos
     RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x01, 0xff, 0x7f, D3DSTENCILOP_KEEP,

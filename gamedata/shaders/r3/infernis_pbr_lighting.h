@@ -62,7 +62,8 @@ uniform float4 ie_pbr_hud_projection_params;
 
 // The console variable r4_pbr_debug_view. x = the view: 0 lit, 1 base colour,
 // 2 normal, 3 roughness, 4 metallic, 5 AO (those five in combine_1.ps),
-// 6 diffuse lobe only, 7 specular lobe only, 8 material kind (combine_1.ps).
+// 6 diffuse lobe only, 7 specular lobe only, 8 shading model and 9 specular
+// level (combine_1.ps).
 // y and z = the weights of the
 // diffuse and the specular lobe: 1 and 1 unless the view leaves one of them,
 // so the lit picture is the same as without them. Shaders built with PBR
@@ -331,21 +332,41 @@ float3 ie_pbr_fresnel_schlick(
         (1.0f - F0) * factor;
 }
 
+// Specular level is the dielectric reflectance of the material: 0.5 is the
+// usual 4%, 1 is 8%. Metals take their reflectance from the base colour.
 float3 ie_pbr_resolve_f0(
     float3 albedo,
-    float metallic
+    float metallic,
+    float specularLevel
 )
 {
     float3 conductorF0 = saturate(albedo);
+    float dielectricF0 = 0.08f * saturate(specularLevel);
 
     float3 F0 =
         lerp(
-            float3(0.04f, 0.04f, 0.04f),
+            float3(dielectricF0, dielectricF0, dielectricF0),
             conductorF0,
             metallic
         );
 
     return F0;
+}
+
+// X-Ray hemi is the large-scale sky visibility that tells outdoors from
+// interiors; the G-buffer holds it as the level or the model gave it. A
+// conservative floor keeps PBR meshes without an authored hemi lit, without
+// letting the full sky light a surface under a solid roof.
+float ie_pbr_sky_visibility(float hemi)
+{
+    static const float IE_PBR_HEMI_VISIBILITY_FLOOR = 0.20f;
+
+    return
+        lerp(
+            IE_PBR_HEMI_VISIBILITY_FLOOR,
+            1.0f,
+            saturate(hemi)
+        );
 }
 
 
@@ -365,6 +386,7 @@ void ie_pbr_direct_brdf_lobes(
     float3 albedo,
     float metallic,
     float roughness,
+    float specularLevel,
     float3 N,
     float3 V,
     float3 L,
@@ -433,7 +455,8 @@ void ie_pbr_direct_brdf_lobes(
     float3 F0 =
         ie_pbr_resolve_f0(
             albedo,
-            metallic
+            metallic,
+            specularLevel
         );
 
     float3 F =

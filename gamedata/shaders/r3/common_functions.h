@@ -200,7 +200,67 @@ float gbuf_unpack_mtl( float mtl_hemi )
 
 // ============================================================
 // Infernis Engine PBR G-buffer packing
+//
+// With IE_MATERIAL_A_TARGET (R4, PBR rendering on) a PBR pixel is told by
+// the material target: metallic, AO, specular level and the shading model
+// id live there, and position.w holds the legacy material + hemi of every
+// pixel. The range test on position.w below is what shaders without the
+// target were built with; nothing writes that range any more, and it stays
+// only so those shaders compile to the same code as before.
 // ============================================================
+
+#ifdef IE_MATERIAL_A_TARGET
+
+// Shading model ids of the material target; the other models come later.
+#define IE_SHADING_MODEL_LEGACY 0
+#define IE_SHADING_MODEL_DEFAULT 1
+
+#ifdef USE_MSAA
+Texture2DMS<float4, MSAA_SAMPLES> s_material_a;
+#else
+Texture2D s_material_a;
+#endif
+
+// Material target: R metallic, G AO, B specular level,
+// A = shading model id in the low four bits, flags in the high four.
+float4 gbuf_pack_material_a(float metallic, float ao, float specular, uint model, uint flags)
+{
+    uint code = (model & 15u) | ((flags & 15u) << 4);
+
+    return float4(saturate(metallic), saturate(ao), saturate(specular), float(code) * (1.0f / 255.0f));
+}
+
+void gbuf_unpack_material_a(
+    float4 A,
+    out float model,
+    out float pbr,
+    out float metallic,
+    out float ao,
+    out float specular
+)
+{
+    uint code = (uint)(A.a * 255.0f + 0.5f);
+
+    model = float(code & 15u);
+
+    if (model > 0.5f)
+    {
+        pbr = 1.0f;
+        metallic = A.r;
+        ao = A.g;
+        specular = A.b;
+    }
+    else
+    {
+        // A legacy pixel: what the legacy lighting never reads, at its defaults.
+        pbr = 0.0f;
+        metallic = 0.0f;
+        ao = 1.0f;
+        specular = 0.5f;
+    }
+}
+
+#endif // IE_MATERIAL_A_TARGET
 
 static const float IE_PBR_GBUFFER_BASE = 16.0f;
 static const float IE_PBR_GBUFFER_END = 32.0f;
@@ -211,27 +271,6 @@ bool gbuf_is_pbr(float packed)
     return
         packed >= IE_PBR_GBUFFER_BASE &&
         packed < IE_PBR_GBUFFER_END;
-}
-
-float gbuf_pack_pbr(
-    float hemiAO,
-    float metallic
-)
-{
-    uint h =
-        (uint)(saturate(hemiAO) * 31.0f + 0.5f);
-
-    uint m =
-        (uint)(saturate(metallic) * 31.0f + 0.5f);
-
-    uint code =
-        ((m & 31u) << 5) |
-        (h & 31u);
-
-    return
-        IE_PBR_GBUFFER_BASE +
-        float(code) *
-        (1.0f / IE_PBR_GBUFFER_SCALE);
 }
 
 void gbuf_unpack_pbr(
@@ -274,16 +313,6 @@ f_deffer pack_gbuffer( float4 norm, float4 pos, float4 col, uint imask )
 
 #else
 
-#ifdef USE_PBR
-
- res.position = float4(
-     gbuf_pack_normal(norm.xyz),
-     pos.z,
-     pos.w
- );
-
-#else
-
  res.position = float4(
      gbuf_pack_normal(norm.xyz),
      pos.z,
@@ -293,10 +322,13 @@ f_deffer pack_gbuffer( float4 norm, float4 pos, float4 col, uint imask )
      )
  );
 
-#endif
-
  res.C = col;
 
+#endif
+
+#ifdef IE_MATERIAL_A_TARGET
+ // A legacy pixel. The shaders of PBR materials set their own afterwards.
+ res.material_a = float4(0.0f, 0.0f, 0.0f, 0.0f);
 #endif
 
 #ifdef EXTEND_F_DEFFER
@@ -339,6 +371,28 @@ gbuffer_data gbuffer_load_data( float2 tc : TEXCOORD, float2 pos2d, int iSample 
  // Infernis Engine PBR detection
  // ------------------------------------------------------------
 
+#ifdef IE_MATERIAL_A_TARGET
+
+ gbd.mtl =
+     gbuf_unpack_mtl(P.w);
+
+ gbd.hemi =
+     gbuf_unpack_hemi(P.w);
+
+#ifndef USE_MSAA
+ float4 A = s_material_a.Sample( smp_nofilter, tc );
+#else
+ float4 A = s_material_a.Load( int3( pos2d, 0 ), iSample );
+#endif
+
+ gbuf_unpack_material_a(A, gbd.model, gbd.pbr, gbd.metallic, gbd.ao, gbd.specular);
+
+#else // IE_MATERIAL_A_TARGET
+
+ gbd.ao = 1.0f;
+ gbd.specular = 0.5f;
+ gbd.model = 0.0f;
+
  if (gbuf_is_pbr(P.w))
  {
      gbd.pbr = 1.0f;
@@ -365,6 +419,8 @@ gbuffer_data gbuffer_load_data( float2 tc : TEXCOORD, float2 pos2d, int iSample 
 
      gbd.metallic = 0.0f;
  }
+
+#endif // IE_MATERIAL_A_TARGET
 
 #ifndef USE_MSAA
  float4 C = s_diffuse.Sample( smp_nofilter, tc );
@@ -443,6 +499,14 @@ gbuffer_data gbuffer_load_data(
             tc
         );
 
+#ifdef IE_MATERIAL_A_TARGET
+    float4 A =
+        s_material_a.Sample(
+            smp_nofilter,
+            tc
+        );
+#endif
+
 #else
 
     int3 pixelPos =
@@ -469,10 +533,31 @@ gbuffer_data gbuffer_load_data(
             iSample
         );
 
+#ifdef IE_MATERIAL_A_TARGET
+    float4 A =
+        s_material_a.Load(
+            pixelPos,
+            iSample
+        );
+#endif
+
 #endif
 
     gbd.P = P.xyz;
     gbd.N = N.xyz;
+
+#ifdef IE_MATERIAL_A_TARGET
+
+    gbd.mtl = P.w;
+    gbd.hemi = N.w;
+
+    gbuf_unpack_material_a(A, gbd.model, gbd.pbr, gbd.metallic, gbd.ao, gbd.specular);
+
+#else // IE_MATERIAL_A_TARGET
+
+    gbd.ao = 1.0f;
+    gbd.specular = 0.5f;
+    gbd.model = 0.0f;
 
     if (gbuf_is_pbr(P.w))
     {
@@ -496,6 +581,8 @@ gbuffer_data gbuffer_load_data(
 
         gbd.metallic = 0.0f;
     }
+
+#endif // IE_MATERIAL_A_TARGET
 
     gbd.C = C.xyz;
 

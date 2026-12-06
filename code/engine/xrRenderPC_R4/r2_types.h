@@ -6,6 +6,8 @@
 #define r2_RT_P "$user$position"          // MRT
 #define r2_RT_N "$user$normal"            // MRT
 #define r2_RT_albedo "$user$albedo"       // MRT
+// PBR materials: metallic, AO, specular level, shading model id + flags. Exists only with PBR rendering on.
+#define r2_RT_material_a "$user$material_a" // MRT
 
 // other
 #define r2_RT_accum "$user$accum" // ---	16 bit fp or 16 bit fx

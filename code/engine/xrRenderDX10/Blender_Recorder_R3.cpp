@@ -194,6 +194,11 @@ void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _gs, LPCSTR _ps, bool bFog, BOO
     ctable.merge(&vs->constants);
     ctable.merge(&gs->constants);
 
+#ifdef USE_DX11
+    // PBR materials: the material target of the G-buffer, as in the r_Pass of Blender_Recorder_R2.cpp
+    r_dx10Texture("s_material_a", "$user$material_a");
+#endif
+
     // Last Stage - disable
     if (0 == stricmp(_ps, "null")) {
         RS.SetTSS(0, D3DTSS_COLOROP, D3DTOP_DISABLE);

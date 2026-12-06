@@ -54,36 +54,9 @@ f_deffer main(p_bumped I)
 
 #ifdef USE_PBR
 
-    // Real PBR material data.
-    // _bump#.R = Metallic
-    // _bump#.G = Roughness
-    // _bump#.A = AO
-
-    // Infernis PBR Stage 2.22:
-    // Material AO describes small-scale occlusion; X-Ray hemi carries the
-    // large-scale sky visibility that distinguishes outdoors from interiors.
-    // Keep a conservative floor for meshes that have no authored legacy hemi,
-    // but no longer let full IBL illuminate a PBR surface under a solid roof.
-    static const float IE_PBR_HEMI_VISIBILITY_FLOOR = 0.20f;
-
-    float skyVisibility =
-        lerp(
-            IE_PBR_HEMI_VISIBILITY_FLOOR,
-            1.0f,
-            saturate(h)
-        );
-
-    float gbuffer_hemi =
-        saturate(
-            S.ao * skyVisibility
-        );
-
-    float gbuffer_material =
-        gbuf_pack_pbr(
-            gbuffer_hemi,
-            S.metallic
-        );
-
+    // Roughness goes where legacy materials keep gloss. Hemi stays the sky
+    // visibility of the level or the model, as for every pixel; metallic,
+    // material AO and specular level go to the material target below.
     float gbuffer_surface =
         saturate(
             S.roughness
@@ -92,12 +65,6 @@ f_deffer main(p_bumped I)
 #else
 
     // Original X-Ray values.
-    float gbuffer_hemi =
-        h;
-
-    float gbuffer_material =
-        ms;
-
     float gbuffer_surface =
         S.gloss;
 
@@ -107,14 +74,14 @@ f_deffer main(p_bumped I)
     O = pack_gbuffer(
         float4(
             Ne,
-            gbuffer_hemi
+            h
         ),
 
         float4(
             I.position.xyz +
             Ne * surface_height * def_virtualh,
 
-            gbuffer_material
+            ms
         ),
 
         float4(
@@ -122,6 +89,10 @@ f_deffer main(p_bumped I)
             gbuffer_surface
         )
     );
+
+#if defined(USE_PBR) && defined(IE_MATERIAL_A_TARGET)
+    O.material_a = sload_material_a(S);
+#endif
 
     return O;
 }

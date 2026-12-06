@@ -1,7 +1,12 @@
 #include "stdafx.h"
+#include "xr_imgui.h"
 
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
                                LRESULT& result) {
+    // The material editor's windows first (nothing in any other mode)
+    if (xr_imgui::OnWindowMessage(hWnd, uMsg, wParam, lParam, result))
+        return true;
+
     switch (uMsg) {
     case WM_SYSKEYDOWN: {
         return true;

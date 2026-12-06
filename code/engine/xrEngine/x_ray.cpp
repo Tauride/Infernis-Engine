@@ -15,6 +15,7 @@
 #include "xr_ioconsole.h"
 #include "x_ray.h"
 #include "xr_autotest.h"
+#include "material_editor_mode.h"
 #include "std_classes.h"
 #include "GameFont.h"
 #include "resource.h"
@@ -148,7 +149,8 @@ PROTECT_API void InitConsole() {
 }
 
 PROTECT_API void InitInput() {
-    BOOL bCaptureInput = !strstr(Core.Params, "-i");
+    // The material editor works with the mouse cursor, as "-i" does
+    BOOL bCaptureInput = !strstr(Core.Params, "-i") && !material_editor_mode();
 
     pInput = xr_new<CInput>(bCaptureInput);
 }

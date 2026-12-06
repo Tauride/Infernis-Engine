@@ -43,4 +43,7 @@ void CloseLog();
 void XRCORE_API FlushLog();
 
 extern XRCORE_API xr_vector<std::string>* LogFile;
+// The lines of the log from the given one on, copied under the log's lock: any thread writes the log, and a
+// reader of LogFile itself can meet the vector while it grows. Returns how many lines the log has.
+XRCORE_API u32 LogLines(u32 from, xr_vector<std::string>& lines);
 extern XRCORE_API BOOL LogExecCB;

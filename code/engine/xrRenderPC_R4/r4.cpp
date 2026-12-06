@@ -1053,6 +1053,22 @@ public:
 static inline bool match_shader_id(LPCSTR const debug_shader_id, LPCSTR const full_shader_id,
                                    FS_FileSet const& file_set, string_path& result);
 
+static bool g_shader_cache_bypass = false;
+void CRender::ShaderCacheBypass(bool bypass) { g_shader_cache_bypass = bypass; }
+
+bool CRender::MaterialEditorSet(LPCSTR texture, const MaterialEditorDesc* desc) {
+    CTextureDescrMngr& descriptions = dxRenderDeviceRender::Instance().Resources->m_textures_description;
+    if (!desc) {
+        descriptions.RemoveMaterialV2(texture);
+        return true;
+    }
+    Fvector4 tint, scales;
+    tint.set(desc->tint.x, desc->tint.y, desc->tint.z, desc->normal_strength);
+    scales.set(desc->roughness_scale, desc->metallic_scale, desc->specular, desc->ao_strength);
+    descriptions.SetMaterialV2(texture, desc->normal, desc->surface, desc->alpha_test, tint, scales);
+    return true;
+}
+
 HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcDataLen,
                                 LPCSTR pFunctionName, LPCSTR pTarget, DWORD Flags, void*& result) {
     D3D_SHADER_MACRO defines[128];
@@ -1605,7 +1621,9 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
     FS.file_list(m_file_set, folder_name, FS_ListFiles | FS_RootOnly, "*");
 
     string_path temp_file_name, file_name;
-    if (detail_shader || !match_shader_id(name, sh_name, m_file_set, temp_file_name)) {
+    // With the bypass (the material editor's "Reload shaders") neither the game's precompiled objects nor the
+    // cache are read: the source is compiled, and the result goes to the cache as usual
+    if (detail_shader || g_shader_cache_bypass || !match_shader_id(name, sh_name, m_file_set, temp_file_name)) {
         string_path file;
         xr_strcpy(file, "shaders_cache\\r4\\");
         xr_strcat(file, name);
@@ -1629,7 +1647,7 @@ HRESULT CRender::shader_compile(LPCSTR name, DWORD const* pSrcData, UINT SrcData
         xr_strcat(file_name, temp_file_name);
     }
 
-    if (FS.exist(file_name)) {
+    if (!g_shader_cache_bypass && FS.exist(file_name)) {
         IReader* file = FS.r_open(file_name);
         if (file->length() > 4) {
             u32 crc = 0;

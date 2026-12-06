@@ -253,6 +253,8 @@ public:
     virtual bool is_sun_static() { return o.sunstatic; }
     virtual bool PuddlesEnabled() const override;
     virtual bool WetMaskEnabled() const override;
+    virtual bool MaterialEditorSet(LPCSTR texture, const MaterialEditorDesc* desc) override;
+    virtual void ShaderCacheBypass(bool bypass) override;
     bool SmaaEnabled() const;
     bool SunReachesView(); // false when no sector in view can be lit by the sun (deep indoors)
     virtual DWORD get_dx_level() {

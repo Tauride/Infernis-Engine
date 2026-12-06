@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "xr_imgui.h"
 #include "xr_autotest.h"
+#include "material_editor_mode.h"
 #include "../xrRender/RenderDeviceRender.h"
 
 // Off unless the config turns it on (rs_show_fps on)
@@ -13,9 +14,42 @@ ENGINE_API Flags32 psDebugOverlay = {0};
 #include <imgui_impl_win32.h>
 #pragma warning(pop)
 
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
 namespace
 {
-	bool	g_ready		= false;
+	bool				g_ready		= false;
+	xr_imgui::GameDraw	g_game_draw	= NULL;
+
+	// The material editor is a tool with windows, text and a mouse cursor: docking, input from the window's
+	// messages, sizes and a font that follow the monitor's DPI
+	void SetupEditorMode()
+	{
+		ImGuiIO& io					= ImGui::GetIO();
+		io.ConfigFlags				&= ~ImGuiConfigFlags_NoMouseCursorChange;
+		io.ConfigFlags				|= ImGuiConfigFlags_DockingEnable;
+		io.ConfigWindowsMoveFromTitleBarOnly	= true;
+		io.ConfigDockingWithShift	= false;
+
+		float scale					= ImGui_ImplWin32_GetDpiScaleForHwnd(Device.m_hWnd);
+		if (!(scale >= 1.f && scale <= 4.f))	scale = 1.f;
+		// A process that is not DPI aware is drawn at 96 DPI and enlarged by Windows: scaling here as well
+		// would do it twice
+		if (!IsProcessDPIAware())				scale = 1.f;
+
+		// A UI font from Windows when there is one: the built-in one is a 13 pixel bitmap font
+		string_path					font;
+		if (GetWindowsDirectory(font, sizeof(font))) {
+			xr_strcat				(font, "\\Fonts\\segoeui.ttf");
+			if (GetFileAttributes(font) != INVALID_FILE_ATTRIBUTES)
+				io.Fonts->AddFontFromFileTTF	(font, 17.f);
+		}
+		ImGuiStyle& style			= ImGui::GetStyle();
+		style.WindowRounding		= 2.f;
+		style.FrameRounding			= 2.f;
+		style.ScaleAllSizes			(scale);
+		style.FontScaleDpi			= scale;
+	}
 
 	// The frame rate the colors are measured against: the rs_fps_limit cap,
 	// or twice the refresh rate without a cap
@@ -231,6 +265,7 @@ void xr_imgui::OnDeviceCreate()
 	ImGui::StyleColorsDark		();
 
 	R_ASSERT					(ImGui_ImplWin32_Init(Device.m_hWnd));
+	if (material_editor_mode())	SetupEditorMode();
 	// The renderer's backend (D3D9 or D3D11). A renderer without one: no overlays.
 	if (!Device.m_pRender->ImGuiCreate(ImGui::GetCurrentContext())) {
 		ImGui_ImplWin32_Shutdown	();
@@ -250,6 +285,17 @@ void xr_imgui::OnDeviceDestroy()
 	ImGui_ImplWin32_Shutdown	();
 	ImGui::DestroyContext		();
 }
+
+bool xr_imgui::OnWindowMessage(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
+{
+	if (!g_ready || !material_editor_mode())	return false;
+	const LRESULT r				= ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam);
+	if (!r)						return false;
+	result						= r;
+	return						true;
+}
+
+void xr_imgui::SetGameDraw(GameDraw draw)	{ g_game_draw = draw; }
 
 void xr_imgui::OnDeviceResetBegin()
 {
@@ -272,6 +318,12 @@ void xr_imgui::Render()
 	ImGui::NewFrame				();
 
 	g_fps_history.Update		(ImGui::GetIO().DeltaTime);
+
+	if (material_editor_mode()) {
+		// The game hides the cursor when its window becomes active; the editor works with it
+		if (ShowCursor(TRUE) > 0)	ShowCursor(FALSE);
+	}
+	if (g_game_draw)			g_game_draw(ImGui::GetCurrentContext());
 
 	if (psDebugOverlay.test(dbgShowFPS))	DrawFPSOverlay();
 

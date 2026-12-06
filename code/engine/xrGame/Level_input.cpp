@@ -112,9 +112,16 @@ void CLevel::IR_OnKeyboardPress(int key) {
     if (Device.dwPrecacheFrame)
         return;
 
-    // The material editor sees every key; the game's own bindings below (console, menu) still work
-    if (m_material_editor)
+    // The material editor takes the keys. Of the game's own bindings only the console and the screenshot are
+    // left: the main menu least of all, a game started from it would run under the editor's camera and input.
+    if (m_material_editor) {
+        if (g_bDisableAllInput)
+            return;
         m_material_editor->OnKeyboardPress(key);
+        const EGameActions action = get_binded_action(key);
+        if (action != kCONSOLE && action != kSCREENSHOT)
+            return;
+    }
 
 #ifdef INGAME_EDITOR
     if (Device.editor() &&

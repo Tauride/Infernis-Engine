@@ -947,8 +947,8 @@ void CRenderTarget::CaptureScopeLens() {
     RCache.set_RT(nullptr, 0);
     RCache.set_RT(nullptr, 1);
     RCache.set_RT(nullptr, 2);
-    HW.pDevice->CopyResource(rt_ScopeLens->pTexture->surface_get(),
-                             rt_Generic_0->pTexture->surface_get());
+    HW.pDevice->CopyResource(rt_ScopeLens->pSurface,
+                             rt_Generic_0->pSurface);
     dwAccumulatorClearMark = 0;
 }
 

@@ -6,6 +6,8 @@
 #include "../../xrEngine/xr_ioconsole.h"
 #include "../../xrEngine/xr_ioc_cmd.h"
 
+extern bool g_bDisableAllInput;
+
 namespace {
 const char* const kSettingsFile = "infernis_engine\\material_editor_presets.ltx";
 const char* const kSection = "editor";
@@ -20,6 +22,11 @@ const float kOrbitRadiansPerPixel = 0.005f;
 const float kFlyRadiansPerPixel = 0.003f;
 const float kPanPerPixel = 1.f / 720.f; // one picture height for 720 pixels of mouse travel
 const float kFastFactor = 4.f;
+
+// "nan" and "inf" are numbers to sscanf and to the settings reader; a camera there draws nothing
+bool valid_pose(const Fvector& p, float yaw, float pitch) {
+    return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z) && std::isfinite(yaw) && std::isfinite(pitch);
+}
 
 // The settings file, or null when the game has none. The caller closes it.
 CInifile* open_settings() {
@@ -54,7 +61,7 @@ public:
                 *c = ' ';
         Fvector p;
         float yaw, pitch;
-        if (5 != sscanf(text, "%f %f %f %f %f", &p.x, &p.y, &p.z, &yaw, &pitch)) {
+        if (5 != sscanf(text, "%f %f %f %f %f", &p.x, &p.y, &p.z, &yaw, &pitch) || !valid_pose(p, yaw, pitch)) {
             Msg("! %s <x> <y> <z> <yaw> <pitch>", cName);
             return;
         }
@@ -101,6 +108,12 @@ void CMaterialEditor::LoadSettings() {
         }
         xr_delete(ini);
     }
+    if (!valid_pose(position, yaw, pitch)) {
+        Msg("! material editor: the camera pose in %s is not a pose, the default is used", kSettingsFile);
+        position = kDefaultPosition;
+        yaw = kDefaultYaw;
+        pitch = kDefaultPitch;
+    }
     m_camera.SetPose(position, yaw, pitch);
     SetFocus(m_camera.Target(), 1.f);
 }
@@ -115,7 +128,7 @@ void CMaterialEditor::OnFrame() {
         return;
 
     // Fly: the right mouse button held, and the movement keys
-    if (pInput && pInput->iGetAsyncBtnState(1) && !Console->bVisible) {
+    if (pInput && pInput->iGetAsyncBtnState(1) && !Console->bVisible && !g_bDisableAllInput) {
         float step = m_fly_speed * Device.fTimeDelta;
         if (pInput->iGetAsyncKeyState(DIK_LSHIFT) || pInput->iGetAsyncKeyState(DIK_RSHIFT))
             step *= kFastFactor;
@@ -132,10 +145,11 @@ void CMaterialEditor::OnFrame() {
 void CMaterialEditor::OnMouseMove(int dx, int dy) {
     if (!pInput)
         return;
-    if (pInput->iGetAsyncBtnState(1)) // right: look around
-        m_camera.FlyRotate(float(dx) * kFlyRadiansPerPixel, -float(dy) * kFlyRadiansPerPixel);
-    else if (pInput->iGetAsyncBtnState(0)) // left: around the target
-        m_camera.OrbitRotate(float(dx) * kOrbitRadiansPerPixel, -float(dy) * kOrbitRadiansPerPixel);
+    // A growing yaw turns the view to the left (Fvector::setHP), a growing pitch turns it up
+    if (pInput->iGetAsyncBtnState(1)) // right: look around, the view follows the mouse
+        m_camera.FlyRotate(-float(dx) * kFlyRadiansPerPixel, -float(dy) * kFlyRadiansPerPixel);
+    else if (pInput->iGetAsyncBtnState(0)) // left: around the target, the scene follows the mouse
+        m_camera.OrbitRotate(-float(dx) * kOrbitRadiansPerPixel, -float(dy) * kOrbitRadiansPerPixel);
     else if (pInput->iGetAsyncBtnState(2)) // middle: the target follows the hand
         m_camera.OrbitPan(-float(dx) * kPanPerPixel, float(dy) * kPanPerPixel);
 }

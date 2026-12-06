@@ -33,26 +33,6 @@ float4 main ( float4 tc:TEXCOORD0 ) : SV_Target
 
  gbuffer_data gbd = gbuffer_load_data( GLD_P(gbufferTC, pos2d, ISAMPLE) );
 
-#if IE_PBR_STAGE246_LOCAL_HUD_PROJECTION == 1
- if (ie_pbr_stage246_hud_weight(gbd) > 0.5f)
- {
-     return blendp(float4(0.0f, 0.35f, 0.0f, 0.0f), tc);
- }
-#elif IE_PBR_STAGE246_LOCAL_HUD_PROJECTION == 2
- ie_pbr_stage246_correct_local_position(gbd);
-#endif
-
-#if IE_PBR_LOCAL_ROUTE_MODE == 1
- // Cyan means this unshadowed omni-light pixel reached the PBR branch.
- if (gbd.pbr > 0.5f)
- {
-     return blendp(float4(0.0f, 0.30f, 0.30f, 0.0f), tc);
- }
-
- // Orange means the same local-light pixel was classified as legacy.
- return blendp(float4(0.35f, 0.10f, 0.0f, 0.0f), tc);
-#endif
-
  float4 _P = float4( gbd.P,gbd.mtl );
  float4 _N = float4( gbd.N,gbd.hemi );
 
@@ -73,17 +53,6 @@ if (gbd.pbr > 0.5f)
             Ldynamic_pos.w,
             rsqr
         );
-
-    // Stages 2.48/2.49: the actor torch's near-HUD fill is this unshadowed omni
-    // route, not accum_base's spotlight route.  Restore the finite-emitter
-    // response and its angular footprint before multiplying by actual light
-    // RGB.
-    light.rgb +=
-        ie_pbr_stage248_hud_omni_conductor_return(
-            gbd,
-            Ldynamic_pos.xyz,
-            Ldynamic_pos.w
-        );
 }
 else
 {
@@ -97,24 +66,6 @@ else
             rsqr
         );
 }
-
-#if IE_PBR_STAGE247_LOCAL_SPLIT_MODE == 1
- if (ie_pbr_stage246_hud_weight(gbd) > 0.5f)
- {
-     float3 rawPbr =
-         ie_pbr_prepare_dynamic_radiance(Ldynamic_color.rgb) *
-         light.rgb;
-     float rawSignal =
-         saturate(ie_pbr_stage247_luminance(rawPbr) * 8.0f);
-
-     // Blue marks the unshadowed omni route.  A cyan HUD therefore means
-     // the tested light did not use accum_base's projected shadow path.
-     return blendp(
-         float4(rawSignal, 1.0f, 1.0f, 0.0f),
-         tc
-     );
- }
-#endif
 
  // Infernis PBR Stage 2.6: local radiance is converted
  // without changing the legacy omni-light path.

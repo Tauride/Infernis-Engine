@@ -45,6 +45,14 @@ u32 ps_r3_msaa = 0; //	=	0;
 // The names are string table ids: the options show them.
 u32 ps_r4_aa_mode = 0;
 xr_token qaa_mode_token[] = { { "st_opt_aa_msaa", 0 }, { "st_opt_aa_smaa", 1 }, { 0, 0 } };
+
+// DX10/DX11: what PBR rendering shows, for looking at materials. The first is the game's picture,
+// the next five are what the G-buffer holds, the last two leave one lobe of the PBR lighting.
+// Only with [shader_extensions] enable_pbr_rendering on. Not saved to user.ltx.
+u32 ps_r4_pbr_debug_view = 0;
+xr_token qpbr_debug_view_token[] = { { "lit", 0 },      { "base_color", 1 }, { "normal", 2 },
+                                     { "roughness", 3 }, { "metallic", 4 },   { "ao", 5 },
+                                     { "diffuse", 6 },   { "specular", 7 },   { 0, 0 } };
 xr_token qmsaa_token[] = { { "st_opt_off", 0 },
                            { "2x", 1 },
                            { "4x", 2 },
@@ -508,6 +516,13 @@ public:
     virtual void Save(IWriter* F) { ; }
 };
 
+class CCC_PbrDebugView : public CCC_Token {
+public:
+    CCC_PbrDebugView(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T) {}
+    // a debugging aid: the next start shows the game's picture again
+    virtual void Save(IWriter* F) { ; }
+};
+
 class CCC_DofNear : public CCC_Float {
 public:
     CCC_DofNear(LPCSTR N, float* V, float _min = 0.0f, float _max = 10000.0f)
@@ -788,6 +803,7 @@ void xrRender_initconsole() {
     CMD3(CCC_Mask, "r4_puddles_reflections", &ps_r2_ls_flags_ext, R4FLAGEXT_PUDDLES_SSR);
     CMD3(CCC_Mask, "r4_wet_mask", &ps_r2_ls_flags_ext, R4FLAGEXT_WET_MASK);
     CMD3(CCC_Token, "r4_aa_mode", &ps_r4_aa_mode, qaa_mode_token);
+    CMD3(CCC_PbrDebugView, "r4_pbr_debug_view", &ps_r4_pbr_debug_view, qpbr_debug_view_token);
     CMD3(CCC_Mask, "r4_sun_skip_indoors", &ps_r2_ls_flags_ext, R4FLAGEXT_SUN_SKIP_INDOORS);
 
     CMD4(CCC_Float, "r2_ls_depth_scale", &ps_r2_ls_depth_scale, 0.5, 1.5);

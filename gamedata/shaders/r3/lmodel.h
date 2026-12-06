@@ -68,26 +68,6 @@ static const float IE_PBR_LOCAL_DIFFUSE_SCALE =
 static const float IE_PBR_LOCAL_SPECULAR_SCALE =
     3.14159265f * IE_PBR_CAL_LOCAL_SPECULAR;
 
-// Stage 2.17 diagnostic selector. Production/full = 0, diffuse-only = 1,
-// specular-only = 2. The companion script changes only this define.
-#define IE_PBR_SUN_LOBE_MODE 0
-
-// Stage 2.18 accumulator-route diagnostic. Production = 0,
-// zero PBR sun = 1, PBR/legacy branch marker = 2.
-#define IE_PBR_SUN_ROUTE_MODE 0
-
-// Stage 2.19 directional-pass diagnostic. Production = 0,
-// near = red, far = blue, fullscreen/luminance = yellow.
-#define IE_PBR_SUN_PASS_MODE 0
-
-// Stage 2.23 local-light route diagnostic. Production = 0,
-// PBR/legacy branch marker = 1.
-#define IE_PBR_LOCAL_ROUTE_MODE 0
-
-// Stage 2.24 local-light lobe selector. Production/full = 0,
-// diffuse-only = 1, specular-only = 2, cosine/albedo probe = 3.
-#define IE_PBR_LOCAL_LOBE_MODE 0
-
 float4 plight_infinity_pbr(
     gbuffer_data gbd,
     float3 light_direction
@@ -124,21 +104,13 @@ float4 plight_infinity_pbr(
         specularLobe
     );
 
-#if IE_PBR_SUN_LOBE_MODE == 1
     float3 result =
-        diffuseLobe *
-        IE_PBR_SUN_DIFFUSE_SCALE;
-#elif IE_PBR_SUN_LOBE_MODE == 2
-    float3 result =
-        specularLobe *
-        IE_PBR_SUN_SPECULAR_SCALE;
-#else
-    float3 result =
-        diffuseLobe *
-        IE_PBR_SUN_DIFFUSE_SCALE +
-        specularLobe *
-        IE_PBR_SUN_SPECULAR_SCALE;
-#endif
+        ie_pbr_debug_sum_lobes(
+            diffuseLobe *
+            IE_PBR_SUN_DIFFUSE_SCALE,
+            specularLobe *
+            IE_PBR_SUN_SPECULAR_SCALE
+        );
 
     // PBR direct lighting is entirely RGB.
     // Old scalar specular accumulator is unused.
@@ -207,31 +179,13 @@ float4 plight_local_pbr(
         specularLobe
     );
 
-#if IE_PBR_LOCAL_LOBE_MODE == 1
     float3 result =
-        diffuseLobe *
-        IE_PBR_LOCAL_DIFFUSE_SCALE;
-#elif IE_PBR_LOCAL_LOBE_MODE == 2
-    float3 result =
-        specularLobe *
-        IE_PBR_LOCAL_SPECULAR_SCALE;
-#elif IE_PBR_LOCAL_LOBE_MODE == 3
-    // Independent probe for position, normal, and light direction.
-    float NdotL =
-        saturate(
-            dot(
-                normalize(gbd.N),
-                L
-            )
+        ie_pbr_debug_sum_lobes(
+            diffuseLobe *
+            IE_PBR_LOCAL_DIFFUSE_SCALE,
+            specularLobe *
+            IE_PBR_LOCAL_SPECULAR_SCALE
         );
-    float3 result = albedo * NdotL;
-#else
-    float3 result =
-        diffuseLobe *
-        IE_PBR_LOCAL_DIFFUSE_SCALE +
-        specularLobe *
-        IE_PBR_LOCAL_SPECULAR_SCALE;
-#endif
 
     return float4(
         result * att,

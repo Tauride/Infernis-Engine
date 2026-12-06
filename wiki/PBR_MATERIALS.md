@@ -6,7 +6,7 @@ Infernis Engine provides a metallic/roughness PBR path for the R4/DX11 renderer 
 
 Open the base texture's `.thm` metadata and select the material type `Infernis Engine -> PBR`. The texture must use a bump map. The renderer then compiles a dedicated `USE_PBR` shader variant and marks the material in the G-buffer so sun, local lights, environment lighting, and the combine pass all use the PBR path.
 
-After changing shader source or a calibration mode, delete `shaders_cache` before launching the game.
+After changing shader source, delete `shaders_cache` before launching the game.
 
 ## Texture set
 
@@ -37,11 +37,26 @@ Normal Z is reconstructed in the shader. Albedo is color data; normal, height, m
 
 - GGX/Trowbridge-Reitz distribution with Smith visibility and Schlick Fresnel.
 - Separate calibrated sun, local-light, and ambient energy scales.
-- Dedicated `env_s0`/`env_s1` environment cubemaps for specular IBL.
-- Roughness-selected cubemap mips across the verified LOD range.
+- Diffuse IBL from the `env_s0`/`env_s1` environment cubemaps, specular IBL from the full sky cubemaps `sky_s0`/`sky_s1`.
+- Roughness-selected cubemap mips across the real mip range of the sky cubemap.
 - Multiple-scattering energy compensation for rough GGX surfaces.
 - Legacy materials continue through the original X-Ray lighting path.
 
-## Local-metal audit
+## Debug views
 
-The `orm` output is `R=metallic`, `G=roughness`, and `B=hemi*AO`. The Albedo and Normal modes display the values that survived the deferred G-buffer. The local cosine probe checks position, light direction, and `NdotL` without GGX; the specular mode keeps only the local-light GGX/Fresnel lobe. Always delete `shaders_cache` after completing the audit.
+The console variable `r4_pbr_debug_view` switches what the DX10/DX11 renderers show while PBR rendering is enabled (`[shader_extensions] enable_pbr_rendering`). It works at run time: no shader edit and no `shaders_cache` cleanup. It is not saved to `user.ltx`, so the next start shows the game's picture again.
+
+| Value | Picture |
+| --- | --- |
+| `lit` | the game's picture (default) |
+| `base_color` | base color as stored in the G-buffer |
+| `normal` | view-space normal, remapped from `[-1,1]` to `[0,1]` |
+| `roughness` | roughness, gray |
+| `metallic` | metallic, gray |
+| `ao` | hemisphere light multiplied by the material AO, gray |
+| `diffuse` | lit, PBR materials with their diffuse lobe only |
+| `specular` | lit, PBR materials with their specular lobe only |
+
+The five G-buffer views cover every pixel, legacy materials included (those have metallic `0` and a roughness derived from their gloss); fog is not applied and the sky stays. `diffuse` and `specular` change PBR materials only: sun, local lights and ambient lighting keep one lobe, legacy materials stay as they are. The picture still goes through tone mapping and bloom, so the views show relations, not exact values.
+
+The autotest scenario `tests/autotest/pbr_reference.cfg` (run with `tests\autotest\run_pbr_reference.ps1`) takes a picture of twelve reference materials in each view.

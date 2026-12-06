@@ -15,27 +15,17 @@ uniform Texture2D s_half_depth;
 //
 // X-Ray exposes two different sky resources to the combine pass. env_s0/env_s1
 // are the small sky_texture_env cubemaps used for diffuse irradiance, while
-// sky_s0/sky_s1 are the full visible sky cubemaps. Stage 2.41 keeps the
-// diffuse path on env_s* and audits the full sky mip chain for specular IBL.
+// sky_s0/sky_s1 are the full visible sky cubemaps. Diffuse irradiance comes
+// from env_s*, specular IBL from the full mip chain of sky_s*.
 // ============================================================
 
-// Stage 2.31 verified the complete environment mip range.
+// Used only until the real mip count of the sky cubemap is read.
 static const float IE_PBR_IBL_MAX_LOD = 8.0f;
 
-// Infernis PBR Stage 2.41: real specular-sky source audit.
-// 0 = current env_s* source with the Stage 2.31 fixed LOD range,
-// 1 = env_s* with the texture's real mip count,
-// 2 = full sky_s* with the real mip count and linear PBR transport,
-// 3 = full sky_s* with the real mip count in its sampled color domain.
-//
-// Modes 2 and 3 mirror IX-Ray's resource split instead of adding irradiance
-// fill. Mode 3 diagnoses a possible double gamma decode only; it is not an
-// exposure boost and retains the reflection vector and roughness-selected mip.
-#define IE_PBR_STAGE241_SPECULAR_SKY_MODE 2
-
-// Infernis PBR Stage 2.43: inline HUD screen-space local reflection.
-// 0 = baseline, 1 = SSR hit mask, 2 = scene-visible reflection with cubemap
-// fallback.  Unlike Stage 2.42 this never suppresses sky by distance alone.
+// HUD screen-space local reflection (SSLR): a near-camera conductor reflects
+// what is visible on screen, with the sky cubemap as the fallback.  The
+// engine compiles it in with [shader_extensions] sslr_mode (anything but off)
+// when PBR rendering is on.
 #ifndef IE_PBR_RENDERING_ENABLED
 #define IE_PBR_RENDERING_ENABLED 1
 #endif
@@ -45,69 +35,60 @@ static const float IE_PBR_IBL_MAX_LOD = 8.0f;
 #endif
 
 #if IE_PBR_RENDERING_ENABLED == 0 || IE_PBR_SSLR_MODE == 0
-#define IE_PBR_STAGE243_HUD_SSLR_MODE 0
+#define IE_PBR_SSLR_ENABLED 0
 #else
-#define IE_PBR_STAGE243_HUD_SSLR_MODE 2
+#define IE_PBR_SSLR_ENABLED 1
 #endif
 
-// Infernis PBR Stage 2.44: HUD/world projection bridge.
-// HUD geometry is rasterized with psHUD_FOV * Device.fFOV, while the combine
-// pass reconstructs G-buffer XY with the world FOV.  P.z stays in view-space
-// units, so correcting XY by tan(hudFov/2) / tan(worldFov/2) restores the real
-// ray origin without changing authored materials or scene exposure.
-#define IE_PBR_STAGE244_HUD_PROJECTION 1
-
-// Infernis PBR Stage 2.45: robust screen-depth crossing.
-// The coarse ray may step completely through a thin surface.  Once its depth
-// changes from in front of the G-buffer to behind it, refine that interval
-// before applying the usual thickness guard.
-#define IE_PBR_STAGE245_BINARY_HIT 1
-
-// Infernis PBR Stage 2.53: defer SSLR radiance fetches until a depth hit.
-// The marcher only needs s_position while searching.  Stage 2.43 sampled
-// s_diffuse and s_accumulator at every step even though those values were
-// discarded unless that exact step became the final accepted intersection.
-// 0 = Stage 2.45 reference sampling, 1 = optimized identical-result sampling.
-#define IE_PBR_STAGE253_DEFER_HIT_RADIANCE 1
-
-// Infernis PBR Stage 2.55: HUD-sized SSLR traversal budgets.
-// Stage 2.43 marched 32 * 0.20 = 6.40 view-space metres even though the
-// effect is admitted only for conductors inside two metres of the camera.
-// 1 = performance, 2 = balanced, 3 = quality, 4 = Stage 2.45 reference.
+// SSLR traversal budgets, sized for the two metres the effect is admitted in.
+// sslr_mode: 1 = performance, 2 = balanced, 3 = quality, 4 = reference.
+// After the coarse march finds the step where the ray goes behind the
+// G-buffer, a binary search refines that interval before the thickness guard.
 #if IE_PBR_SSLR_MODE <= 1
-#define IE_PBR_STAGE255_SSLR_QUALITY 1
+static const int IE_PBR_SSLR_STEPS = 8;
+static const float IE_PBR_SSLR_STEP_LENGTH = 0.25f;
+static const int IE_PBR_SSLR_BINARY_STEPS = 2;
 #elif IE_PBR_SSLR_MODE == 2
-#define IE_PBR_STAGE255_SSLR_QUALITY 2
+static const int IE_PBR_SSLR_STEPS = 12;
+static const float IE_PBR_SSLR_STEP_LENGTH = 0.20f;
+static const int IE_PBR_SSLR_BINARY_STEPS = 3;
 #elif IE_PBR_SSLR_MODE == 3
-#define IE_PBR_STAGE255_SSLR_QUALITY 3
+static const int IE_PBR_SSLR_STEPS = 16;
+static const float IE_PBR_SSLR_STEP_LENGTH = 0.20f;
+static const int IE_PBR_SSLR_BINARY_STEPS = 3;
 #else
-#define IE_PBR_STAGE255_SSLR_QUALITY 4
+static const int IE_PBR_SSLR_STEPS = 32;
+static const float IE_PBR_SSLR_STEP_LENGTH = 0.20f;
+static const int IE_PBR_SSLR_BINARY_STEPS = 5;
 #endif
 
-#if IE_PBR_STAGE255_SSLR_QUALITY == 1
-static const int IE_PBR_STAGE243_STEPS = 8;
-static const float IE_PBR_STAGE243_STEP_LENGTH = 0.25f;
-static const int IE_PBR_STAGE245_BINARY_STEPS = 2;
-#elif IE_PBR_STAGE255_SSLR_QUALITY == 2
-static const int IE_PBR_STAGE243_STEPS = 12;
-static const float IE_PBR_STAGE243_STEP_LENGTH = 0.20f;
-static const int IE_PBR_STAGE245_BINARY_STEPS = 3;
-#elif IE_PBR_STAGE255_SSLR_QUALITY == 3
-static const int IE_PBR_STAGE243_STEPS = 16;
-static const float IE_PBR_STAGE243_STEP_LENGTH = 0.20f;
-static const int IE_PBR_STAGE245_BINARY_STEPS = 3;
-#else
-static const int IE_PBR_STAGE243_STEPS = 32;
-static const float IE_PBR_STAGE243_STEP_LENGTH = 0.20f;
-static const int IE_PBR_STAGE245_BINARY_STEPS = 5;
-#endif
+static const float IE_PBR_SSLR_MAX_DISTANCE = 2.0f;
+static const float IE_PBR_SSLR_THICKNESS = 0.08f;
 
-static const float IE_PBR_STAGE243_MAX_DISTANCE = 2.0f;
-static const float IE_PBR_STAGE243_THICKNESS = 0.08f;
+// r4_pbr_debug_view base_color .. ao: what the G-buffer holds for the pixel,
+// PBR material or not.
+float3 ie_pbr_debug_gbuffer_color(gbuffer_data gbd, float view)
+{
+    if (view < 1.5f)
+    {
+        // The base colour as the deferred material pass stored it.
+        return saturate(gbd.C);
+    }
 
-// Infernis PBR Stage 2.25: final G-buffer diagnostic.
-// 0 = production, 1 = route, 2 = M/R/hemi-AO, 3 = albedo, 4 = normal.
-#define IE_PBR_GBUFFER_DEBUG_MODE 0
+    if (view < 2.5f)
+    {
+        // View-space normal remapped from [-1,1] to [0,1].
+        return normalize(gbd.N) * 0.5f + 0.5f;
+    }
+
+    // Roughness, metallic, packed hemi * material AO.
+    float value =
+        view < 3.5f ? gbd.roughness :
+        view < 4.5f ? gbd.metallic :
+        gbd.hemi;
+
+    return saturate(value).xxx;
+}
 
 float2 ie_pbr_environment_brdf(
     float NdotV,
@@ -175,40 +156,24 @@ float3 ie_pbr_specular_irradiance(
 
     float2 lod = roughness * IE_PBR_IBL_MAX_LOD;
 
-#if IE_PBR_STAGE241_SPECULAR_SKY_MODE != 0
     // TextureCube::GetDimensions takes mip 0 as the first argument and writes
     // width, height, and the mip count to y/z/w. Sampling the last legal mip
     // at roughness 1 avoids relying on an old hard-coded cubemap layout.
     float4 dimensions0 = float4(0.0f, 0.0f, 0.0f, 0.0f);
     float4 dimensions1 = float4(0.0f, 0.0f, 0.0f, 0.0f);
 
-    #if IE_PBR_STAGE241_SPECULAR_SKY_MODE == 1
-        env_s0.GetDimensions(
-            dimensions0.x,
-            dimensions0.y,
-            dimensions0.z,
-            dimensions0.w
-        );
-        env_s1.GetDimensions(
-            dimensions1.x,
-            dimensions1.y,
-            dimensions1.z,
-            dimensions1.w
-        );
-    #else
-        sky_s0.GetDimensions(
-            dimensions0.x,
-            dimensions0.y,
-            dimensions0.z,
-            dimensions0.w
-        );
-        sky_s1.GetDimensions(
-            dimensions1.x,
-            dimensions1.y,
-            dimensions1.z,
-            dimensions1.w
-        );
-    #endif
+    sky_s0.GetDimensions(
+        dimensions0.x,
+        dimensions0.y,
+        dimensions0.z,
+        dimensions0.w
+    );
+    sky_s1.GetDimensions(
+        dimensions1.x,
+        dimensions1.y,
+        dimensions1.z,
+        dimensions1.w
+    );
 
     lod.x =
         roughness *
@@ -222,40 +187,24 @@ float3 ie_pbr_specular_irradiance(
             dimensions1.w - 1.0f,
             0.0f
         );
-#endif
 
     float3 reflection0;
     float3 reflection1;
 
-#if IE_PBR_STAGE241_SPECULAR_SKY_MODE >= 2
     reflection0 =
         sky_s0.SampleLevel(smp_rtlinear, reflectionWorld, lod.x).rgb;
 
     reflection1 =
         sky_s1.SampleLevel(smp_rtlinear, reflectionWorld, lod.y).rgb;
-#else
-    reflection0 =
-        env_s0.SampleLevel(smp_rtlinear, reflectionWorld, lod.x).rgb;
-
-    reflection1 =
-        env_s1.SampleLevel(smp_rtlinear, reflectionWorld, lod.y).rgb;
-#endif
 
     float3 irradiance =
         env_color.xyz *
         lerp(reflection0, reflection1, env_color.w);
 
-#if IE_PBR_STAGE241_SPECULAR_SKY_MODE == 3
-    return max(
-        irradiance,
-        float3(0.0f, 0.0f, 0.0f)
-    );
-#else
     return ie_pbr_prepare_specular_radiance(irradiance);
-#endif
 }
 
-float2 ie_pbr_stage243_project_view(float3 pointView)
+float2 ie_pbr_sslr_project_view(float3 pointView)
 {
     float2 pixel =
         (pointView.xy / max(pointView.z, IE_PBR_EPSILON) +
@@ -265,7 +214,7 @@ float2 ie_pbr_stage243_project_view(float3 pointView)
     return pixel / pos_decompression_params2.xy;
 }
 
-float3 ie_pbr_stage243_screen_reflection(
+float3 ie_pbr_sslr_screen_reflection(
     float3 pointView,
     float3 normalView,
     float metallic,
@@ -276,18 +225,17 @@ float3 ie_pbr_stage243_screen_reflection(
 {
     confidence = 0.0f;
 
-#if IE_PBR_STAGE243_HUD_SSLR_MODE != 0
-    #if IE_PBR_STAGE244_HUD_PROJECTION != 0
-        // gbuffer_load_data reconstructed HUD XY with the world projection.
-        // Convert it back to the view-space position used before HUD rasterization.
-        pointView.xy *= ie_pbr_hud_projection_params.xx;
-    #endif
+#if IE_PBR_SSLR_ENABLED != 0
+    // HUD geometry is rasterized with psHUD_FOV * Device.fFOV, while
+    // gbuffer_load_data reconstructed its XY with the world projection.
+    // Convert it back to the view-space position used before HUD rasterization.
+    pointView.xy *= ie_pbr_hud_projection_params.xx;
 
     float hudConductor =
         saturate(metallic) *
         (1.0f - smoothstep(
-            IE_PBR_STAGE243_MAX_DISTANCE * 0.75f,
-            IE_PBR_STAGE243_MAX_DISTANCE,
+            IE_PBR_SSLR_MAX_DISTANCE * 0.75f,
+            IE_PBR_SSLR_MAX_DISTANCE,
             length(pointView)
         ));
 
@@ -306,14 +254,14 @@ float3 ie_pbr_stage243_screen_reflection(
         pointView +
         N * max(0.025f, pointView.z * 0.002f);
 
-    float previousDelta = -IE_PBR_STAGE243_THICKNESS;
+    float previousDelta = -IE_PBR_SSLR_THICKNESS;
     float previousTravel = 0.0f;
 
     [unroll]
-    for (int stepIndex = 1; stepIndex <= IE_PBR_STAGE243_STEPS; ++stepIndex)
+    for (int stepIndex = 1; stepIndex <= IE_PBR_SSLR_STEPS; ++stepIndex)
     {
         float travel =
-            IE_PBR_STAGE243_STEP_LENGTH *
+            IE_PBR_SSLR_STEP_LENGTH *
             float(stepIndex);
 
         float3 rayPoint =
@@ -326,7 +274,7 @@ float3 ie_pbr_stage243_screen_reflection(
         }
 
         float2 rayTC =
-            ie_pbr_stage243_project_view(rayPoint);
+            ie_pbr_sslr_project_view(rayPoint);
 
         if (
             rayTC.x <= 0.002f || rayTC.x >= 0.998f ||
@@ -343,29 +291,17 @@ float3 ie_pbr_stage243_screen_reflection(
 #ifndef USE_MSAA
         packedPosition =
             s_position.Sample(smp_nofilter, rayTC);
-#if IE_PBR_STAGE253_DEFER_HIT_RADIANCE == 0
-        hitBase =
-            s_diffuse.Sample(smp_nofilter, rayTC);
-        hitLight =
-            s_accumulator.Sample(smp_nofilter, rayTC);
-#endif
 #else
         int2 hitPixel =
             int2(rayTC * pos_decompression_params2.xy);
         packedPosition =
             s_position.Load(int3(hitPixel, 0), sampleIndex);
-#if IE_PBR_STAGE253_DEFER_HIT_RADIANCE == 0
-        hitBase =
-            s_diffuse.Load(int3(hitPixel, 0), sampleIndex);
-        hitLight =
-            s_accumulator.Load(int3(hitPixel, 0), sampleIndex);
-#endif
 #endif
 
         float sceneDepth = packedPosition.z;
         float delta = rayPoint.z - sceneDepth;
         float thickness =
-            IE_PBR_STAGE243_THICKNESS +
+            IE_PBR_SSLR_THICKNESS +
             travel * 0.025f;
 
         bool validSceneDepth =
@@ -373,7 +309,6 @@ float3 ie_pbr_stage243_screen_reflection(
 
         bool acceptedHit = false;
 
-#if IE_PBR_STAGE245_BINARY_HIT != 0
         if (
             validSceneDepth &&
             delta >= 0.0f &&
@@ -387,7 +322,7 @@ float3 ie_pbr_stage243_screen_reflection(
             [unroll]
             for (
                 int binaryIndex = 0;
-                binaryIndex < IE_PBR_STAGE245_BINARY_STEPS;
+                binaryIndex < IE_PBR_SSLR_BINARY_STEPS;
                 ++binaryIndex
             )
             {
@@ -399,7 +334,7 @@ float3 ie_pbr_stage243_screen_reflection(
                     reflectionView * middleTravel;
 
                 float2 middleTC =
-                    ie_pbr_stage243_project_view(middlePoint);
+                    ie_pbr_sslr_project_view(middlePoint);
 
                 float4 middlePackedPosition;
 
@@ -439,46 +374,26 @@ float3 ie_pbr_stage243_screen_reflection(
 #ifndef USE_MSAA
             packedPosition =
                 s_position.Sample(smp_nofilter, rayTC);
-#if IE_PBR_STAGE253_DEFER_HIT_RADIANCE == 0
-            hitBase =
-                s_diffuse.Sample(smp_nofilter, rayTC);
-            hitLight =
-                s_accumulator.Sample(smp_nofilter, rayTC);
-#endif
 #else
             int2 refinedPixel =
                 int2(rayTC * pos_decompression_params2.xy);
             packedPosition =
                 s_position.Load(int3(refinedPixel, 0), sampleIndex);
-#if IE_PBR_STAGE253_DEFER_HIT_RADIANCE == 0
-            hitBase =
-                s_diffuse.Load(int3(refinedPixel, 0), sampleIndex);
-            hitLight =
-                s_accumulator.Load(int3(refinedPixel, 0), sampleIndex);
-#endif
 #endif
 
             sceneDepth = packedPosition.z;
             delta = rayPoint.z - sceneDepth;
             thickness =
-                IE_PBR_STAGE243_THICKNESS +
+                IE_PBR_SSLR_THICKNESS +
                 highTravel * 0.025f;
 
             acceptedHit =
                 sceneDepth > pointView.z + 0.03f &&
                 abs(delta) <= thickness;
         }
-#else
-        acceptedHit =
-            validSceneDepth &&
-            delta >= 0.0f &&
-            delta <= thickness &&
-            previousDelta < 0.0f;
-#endif
 
         if (acceptedHit)
         {
-#if IE_PBR_STAGE253_DEFER_HIT_RADIANCE != 0
             // Fetch radiance once, after the depth-only march and optional
             // binary refinement selected the final intersection coordinates.
 #ifndef USE_MSAA
@@ -493,7 +408,6 @@ float3 ie_pbr_stage243_screen_reflection(
                 s_diffuse.Load(int3(radiancePixel, 0), sampleIndex);
             hitLight =
                 s_accumulator.Load(int3(radiancePixel, 0), sampleIndex);
-#endif
 #endif
 
             float pbrHit =
@@ -527,7 +441,7 @@ float3 ie_pbr_stage243_screen_reflection(
         previousDelta =
             validSceneDepth ?
             delta :
-            -IE_PBR_STAGE243_THICKNESS;
+            -IE_PBR_SSLR_THICKNESS;
     }
 #endif
 
@@ -594,11 +508,6 @@ float3 ie_pbr_ambient_ibl(
     int sampleIndex
 )
 {
-    ie_pbr_apply_material_override(
-        metallic,
-        roughness
-    );
-
     metallic = saturate(metallic);
     roughness =
         clamp(
@@ -636,10 +545,10 @@ float3 ie_pbr_ambient_ibl(
         ) *
         IE_PBR_CAL_AMBIENT_SPECULAR;
 
-#if IE_PBR_STAGE243_HUD_SSLR_MODE != 0
+#if IE_PBR_SSLR_ENABLED != 0
     float sslrConfidence;
     float3 sslrRadiance =
-        ie_pbr_stage243_screen_reflection(
+        ie_pbr_sslr_screen_reflection(
             pointView,
             N,
             metallic,
@@ -648,23 +557,14 @@ float3 ie_pbr_ambient_ibl(
             sslrConfidence
         );
 
-    #if IE_PBR_STAGE243_HUD_SSLR_MODE == 1
-        specularIrradiance =
-            lerp(
-                float3(0.35f, 0.0f, 0.0f),
-                float3(0.0f, 0.65f, 0.0f),
-                saturate(sslrConfidence)
-            );
-    #else
-        // A visible screen-space hit wins; leaving the screen or missing
-        // geometry keeps the directional sky cubemap as the fallback.
-        specularIrradiance =
-            lerp(
-                specularIrradiance,
-                sslrRadiance,
-                saturate(sslrConfidence)
-            );
-    #endif
+    // A visible screen-space hit wins; leaving the screen or missing
+    // geometry keeps the directional sky cubemap as the fallback.
+    specularIrradiance =
+        lerp(
+            specularIrradiance,
+            sslrRadiance,
+            saturate(sslrConfidence)
+        );
 #endif
 
     float3 diffuse =
@@ -691,28 +591,6 @@ float3 ie_pbr_ambient_ibl(
             envBrdf
         );
 
-#if IE_PBR_STAGE242_HUD_CONDUCTOR_MODE == 2 || IE_PBR_STAGE242_HUD_CONDUCTOR_MODE == 3
-    // The global weather cubemap has no knowledge of rooms and therefore
-    // cannot be trusted for a near-camera conductor.  Until HUD SSLR supplies
-    // a scene-visible reflection, remove this unshadowed sky contribution
-    // rather than letting it shine through solid walls.  Direct local GGX is
-    // intentionally untouched and remains in the shadowed accumulator.
-    float hudConductor =
-        metallic *
-        (1.0f - smoothstep(
-            IE_PBR_STAGE242_HUD_MAX_DISTANCE * 0.75f,
-            IE_PBR_STAGE242_HUD_MAX_DISTANCE,
-            length(pointView)
-        ));
-
-    specularIrradiance *=
-        lerp(
-            1.0f,
-            IE_PBR_STAGE242_HUD_SKY_FLOOR,
-            saturate(hudConductor)
-        );
-#endif
-
     float3 ambient =
         lerp(
             diffuse,
@@ -720,42 +598,16 @@ float3 ie_pbr_ambient_ibl(
             environmentFresnel
         );
 
-#if IE_PBR_STAGE238_CONDUCTOR_TRANSPORT_MODE == 2 || IE_PBR_STAGE238_CONDUCTOR_TRANSPORT_MODE == 3
-    // Rough conductors need a low-frequency reflection term when the sampled
-    // cubemap direction is much darker than X-Ray's diffuse sky irradiance.
-    // Reusing that irradiance is a coverage approximation, not Lambert metal:
-    // the result remains F0 tinted, roughness weighted, and metallic-only.
-    float conductorAmbientFillWeight =
-        min(
-            roughness * IE_PBR_CONDUCTOR_AMBIENT_FILL_SCALE,
-            IE_PBR_CONDUCTOR_AMBIENT_FILL_LIMIT
-        ) *
-        metallic;
-
-    ambient +=
-        diffuseIrradiance *
-        F0 *
-        conductorAmbientFillWeight *
-        IE_PBR_CAL_AMBIENT_SPECULAR;
-#endif
-
-#if IE_PBR_STAGE239_CONDUCTOR_REFERENCE_MODE == 2 || IE_PBR_STAGE239_CONDUCTOR_REFERENCE_MODE == 3
-    // Strong IBL reference: use the already validated low-frequency sky
-    // irradiance as an upper bound for energy missing from the ordinary X-Ray
-    // cubemap mip sampled along the reflection vector. The probe stays
-    // metallic-only, F0 tinted, and roughness dependent.
-    float conductorIblReferenceWeight =
-        saturate(
-            roughness *
-            IE_PBR_CONDUCTOR_REFERENCE_ROUGHNESS_GAIN
-        ) *
-        metallic;
-
-    ambient +=
-        diffuseIrradiance *
-        F0 *
-        conductorIblReferenceWeight *
-        IE_PBR_CONDUCTOR_IBL_REFERENCE_STRENGTH;
+#if IE_PBR_RENDERING_ENABLED != 0
+    // r4_pbr_debug_view diffuse / specular: one half of that blend
+    if (ie_pbr_debug_view.x > 6.5f)
+    {
+        ambient = specularIrradiance * environmentFresnel;
+    }
+    else if (ie_pbr_debug_view.x > 5.5f)
+    {
+        ambient = diffuse * (1.0f - environmentFresnel);
+    }
 #endif
 
     return
@@ -828,38 +680,6 @@ _out main ( _input I, uint iSample : SV_SAMPLEINDEX )
     gbuffer_load_data(
         GLD_P(I.tc0, I.pos2d, ISAMPLE)
     );
-
-#if IE_PBR_GBUFFER_DEBUG_MODE != 0
-    float3 debugColor = float3(0.0f, 0.0f, 0.0f);
-
-#if IE_PBR_GBUFFER_DEBUG_MODE == 1
-    // Green = PBR marker survived packing; magenta = legacy material.
-    debugColor =
-        gbd.pbr > 0.5f ?
-        float3(0.0f, 1.0f, 0.0f) :
-        float3(1.0f, 0.0f, 1.0f);
-#elif IE_PBR_GBUFFER_DEBUG_MODE == 2
-    // R = metallic, G = roughness, B = packed hemi * material AO.
-    debugColor =
-        float3(
-            saturate(gbd.metallic),
-            saturate(gbd.roughness),
-            saturate(gbd.hemi)
-        );
-#elif IE_PBR_GBUFFER_DEBUG_MODE == 3
-    // Exact base color stored by the deferred material pass.
-    debugColor = saturate(gbd.C);
-#elif IE_PBR_GBUFFER_DEBUG_MODE == 4
-    // View-space normal remapped from [-1,1] to [0,1].
-    debugColor =
-        normalize(gbd.N) * 0.5f + 0.5f;
-#endif
-
-    _out debugOutput;
-    debugOutput.low = float4(debugColor, 0.0f);
-    debugOutput.high = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    return debugOutput;
-#endif
 
     float mtl = gbd.mtl;
  // Sample the buffers:
@@ -1086,6 +906,15 @@ else
  tonemap (o.low, o.high, color, tm_scale ) ;
  o.low.a = skyblend ;
  o.high.a = skyblend ;
+
+#if IE_PBR_RENDERING_ENABLED != 0
+ // r4_pbr_debug_view: the G-buffer views replace the lit, fogged colour (the sky is drawn elsewhere)
+ if (ie_pbr_debug_view.x > 0.5f && ie_pbr_debug_view.x < 5.5f)
+ {
+     o.low = float4(ie_pbr_debug_gbuffer_color(gbd, ie_pbr_debug_view.x), 0.0f);
+     o.high = float4(0.0f, 0.0f, 0.0f, 0.0f);
+ }
+#endif
 // o.low = skyblend;
 // o.hight = 0;
 

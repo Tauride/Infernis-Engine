@@ -54,6 +54,7 @@ powershell -ExecutionPolicy Bypass -File tests\autotest\run.ps1 tests\autotest\n
 | `puddles.cfg` | rain puddles from `level.puddles`: read, drawn dry / full / half, reflections and the switch, a walk through one, rain filling them (run with `tests\autotest\run_puddles.ps1`, which handles the fixture) | ~30 s |
 | `wet_mask.cfg` | wet ground from `level.wetmask` on the SDK-built Cordon: read, drawn dry / wet at three levels, reflections and the switch (run with `tests\autotest\run_wet_mask.ps1 -Mask <level.wetmask from the Level Editor>`) | ~25 s |
 | `wet_mask_steps.cfg` | steps on wet ground: the `level.wet_ground` lookup on and off a painted spot, and a walk across it (run with `tests\autotest\run_wet_mask.ps1 -Scenario wet_mask_steps.cfg -Mask <the test mask> -Replace`) | ~20 s |
+| `pbr_reference.cfg` | PBR reference materials (twelve one-colour barrels, PBR rendering on for the run): a lit picture and one for each `r4_pbr_debug_view` view (run with `tests\autotest\run_pbr_reference.ps1`, which builds and removes the hidden pack; needs Python 3) | ~25 s |
 | `pose.cfg` | the `pose` step puts the actor and the camera where it says | ~17 s |
 | `ui_inventory.cfg` | in a level: inventory opened with the bound key, an item found by section, closed | ~17 s |
 | `selftest_*.cfg` | the harness itself (crash and timeout paths) | ~3-25 s |

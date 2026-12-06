@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "xrserver.h"
 #include "xrmessages.h"
+#include "../xrEngine/material_editor_mode.h"
 
 #if 1 // def DEBUG
 #define USE_DESIGNER_KEY
@@ -15,6 +16,11 @@ void xrServer::SLS_Default() {
         game->sls_default();
         return;
     }
+
+    // The material editor's level is a stage, not a game: nothing of its level.spawn is wanted,
+    // the actor least of all
+    if (material_editor_mode())
+        return;
 
 #ifdef USE_DESIGNER_KEY
     bool _designer = !!strstr(Core.Params, "-designer");

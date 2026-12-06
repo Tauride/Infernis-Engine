@@ -36,6 +36,7 @@ class demo_info;
 class CFogOfWarMngr;
 class CBulletManager;
 class CMapManager;
+class CMaterialEditor;
 
 #ifdef DEBUG
 class CDebugRenderer;
@@ -67,6 +68,8 @@ protected:
     CSeniorityHierarchyHolder* m_seniority_hierarchy_holder = nullptr;
     CClientSpawnManager* m_client_spawn_manager = nullptr;
     CAutosaveManager* m_autosave_manager = nullptr;
+    // The material editor, in its mode of the game only (-material_editor); null otherwise
+    CMaterialEditor* m_material_editor = nullptr;
 
 #ifdef DEBUG
     CDebugRenderer* m_debug_renderer = nullptr;
@@ -276,6 +279,7 @@ public:
     IC CSeniorityHierarchyHolder& seniority_holder();
     IC CClientSpawnManager& client_spawn_manager();
     IC CAutosaveManager& autosave_manager();
+    CMaterialEditor* MaterialEditor() const { return m_material_editor; }
 #ifdef DEBUG
     IC CDebugRenderer& debug_renderer();
 #endif

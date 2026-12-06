@@ -279,6 +279,7 @@ set(GENERAL _d3d_extensions.h
             x_ray.h
             xr_autotest.h
             xr_imgui.h
+            material_editor_mode.h
             defines.cpp
             stdafx.cpp
             x_ray.cpp

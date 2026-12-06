@@ -2,7 +2,7 @@
 
 A mode of the game for looking at and editing version 2 PBR materials: the `[material]` section in the sidecar LTX of a base texture, described in [PBR_MATERIALS.md](PBR_MATERIALS.md). The picture is the game's own renderer on a level of the game, so a material looks in the editor exactly as it will in the game.
 
-DX11 renderer only (`renderer renderer_r4`), and PBR rendering must be on (`enable_pbr_rendering = true` in `[shader_extensions]`); the editor says so when it is off.
+DX11 renderer only (`renderer renderer_r4`). The editor turns PBR rendering on for its own run, whatever `enable_pbr_rendering` in `[shader_extensions]` says; the game itself still follows the setting. Leave with the Exit button at the right end of the toolbar, which asks first when the material has unsaved changes.
 
 ## Starting it
 

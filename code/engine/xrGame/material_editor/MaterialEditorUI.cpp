@@ -3,6 +3,7 @@
 #include "../../xrEngine/IGame_Persistent.h"
 #include "../../xrEngine/Environment.h"
 #include "../../xrEngine/xr_ioconsole.h"
+#include "../../xrRenderCommon/infernis_pbr_settings.h"
 
 // xrCore marks memset/memmove/strcmp deprecated (C4995); imgui.h uses them.
 #pragma warning(push)
@@ -36,8 +37,7 @@ const char* const kViewLabels[] = { "Lit",       "Base colour",  "Normal",      
                                     "AO",        "Diffuse light", "Specular light", "Shading model", "Specular level" };
 
 bool pbr_rendering_on() {
-    return pSettings->line_exist("shader_extensions", "enable_pbr_rendering") &&
-           pSettings->r_bool("shader_extensions", "enable_pbr_rendering");
+    return infernis_pbr_rendering_enabled();
 }
 
 void tooltip(LPCSTR text) {
@@ -145,7 +145,46 @@ void CMaterialEditor::DrawToolbar() {
         ImGui::Text("%s%s", m_texture.c_str(), Modified() ? "  (not saved)" : "");
     else
         ImGui::TextDisabled("no texture selected");
+
+    // Exit sits at the right end of the bar; unsaved edits are asked about first.
+    const char* exit_label = "Exit";
+    const float exit_width = ImGui::CalcTextSize(exit_label).x + ImGui::GetStyle().FramePadding.x * 2.f;
+    const float exit_x = ImGui::GetWindowWidth() - exit_width - ImGui::GetStyle().ItemSpacing.x;
+    if (exit_x > ImGui::GetCursorPosX())
+        ImGui::SetCursorPosX(exit_x);
+    bool ask_exit = false;
+    if (ImGui::Button(exit_label)) {
+        if (m_texture.size() && Modified())
+            ask_exit = true;
+        else
+            Defer([](CMaterialEditor&) { Console->Execute("quit"); });
+    }
+    tooltip("Closes the editor and the game");
     ImGui::EndMainMenuBar();
+
+    const char* exit_popup = "Exit the material editor";
+    if (ask_exit)
+        ImGui::OpenPopup(exit_popup);
+    if (ImGui::BeginPopupModal(exit_popup, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text("%s has changes that are not saved.", m_texture.c_str());
+        if (m_has_material && ImGui::Button("Save and exit")) {
+            Defer([](CMaterialEditor& editor) {
+                editor.Save();
+                Console->Execute("quit");
+            });
+            ImGui::CloseCurrentPopup();
+        }
+        if (m_has_material)
+            ImGui::SameLine();
+        if (ImGui::Button("Exit without saving")) {
+            Defer([](CMaterialEditor&) { Console->Execute("quit"); });
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+            ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 }
 
 void CMaterialEditor::DrawPreviewPanel() {

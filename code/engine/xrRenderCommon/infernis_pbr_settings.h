@@ -1,9 +1,15 @@
 #pragma once
 
+#include "../xrEngine/material_editor_mode.h"
+
 // Values are compiled into shader permutations. They are deliberately read
 // only while shaders/resources are being built, never from a pixel hot path.
 inline bool infernis_pbr_rendering_enabled()
 {
+    // The material editor shows PBR materials, so its mode of the game turns PBR on whatever the setting says.
+    if (material_editor_mode())
+        return true;
+
     if (!pSettings || !pSettings->section_exist("shader_extensions"))
         return true;
 
